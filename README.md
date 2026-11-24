@@ -49,8 +49,13 @@ assets/
   js/comitiva.js       las figuras del grupo a escala de mapa (plantadas junto al lugar o andando en fila)
   js/partida.js        día, grupo y sus miembros, lugares visitados, diario, niebla de guerra y encuentros
   js/musica.js         pistas por zona
+  js/arranque.js       decide qué se abre: el mapa, o (dentro de Claude) el mapa con la mesa o la consola del director
+  js/mesa.js           la mesa de juego: narrador, turnos, dados, combate, mazmorras por salas, guardado
+  js/consola.js        la consola del director (sin mapa, pensada para el móvil)
+  js/mesa-comun.js     lo que comparten mesa y consola: estado, dados, filtro de palabras vedadas
   js/anim.js, ruido.js utilidades
   css/app.css
+  css/mesa.css         estilos de la mesa y de la consola
   img/icono.svg
   vendor/three/        three.js r169 (licencia MIT, incluida)
 ```
@@ -140,6 +145,18 @@ El archivo puede traer además `reglas` (sistema, niveles y tabla de presupuesto
 - **Rasgos** (medidos desde el centro de su sala): `columna`, `yacente`, `sarcofago`, `estatua`, `pozo`, `eje`, `mesa`, `altar`, `rueda`, `aro`, `raices`, `agua`, `hielo`, `bloques`, `escombro`, `escalera`, `losa`, `cofre`, `banco`, `barril`, `brasero`, `urna`, `huesos`, `astillero`, `trampa`, `marca`, `canal`, `puente`, `reja`, `tobera`, `estante`, `puesto`, `monedas`, `helado`, `valvula`, `arador`, `riada`, `figura`, `bestia`, `madre`, `nido`, `escarcha`, `poyo`, `entibado`, `vagoneta`, `mena`, `picos`, `tapia` y `nota` (un rótulo con su `secreto`).
 
 Los pasos largos llevan solos sus fajas y antorchas; los llanos, además, una calle de losas por el centro y algo caído junto a los muros según el estilo. Toda la piedra fija de un nivel se junta en una malla por material, así que una planta grande no pesa más que una pequeña.
+
+## La mesa: jugar sobre el mapa
+
+En esta web el mapa es solo el mapa. Publicado como artefacto de Claude (misma página, mismos archivos), se enciende además **la mesa**: un narrador, el Anciano, que lleva la partida sobre el mapa. Fuera de Claude nada de esto se carga ni se ve.
+
+- **Una pantalla para todos.** El mapa y el panel de la mesa van en la tele o la tableta. Los jugadores dicen qué hacen (tecleado o dictado) y el narrador contesta por escrito y en voz alta.
+- **El mapa es el tablero.** El narrador no solo cuenta: mueve al grupo por las rutas, cambia la hora y el tiempo, entra y sale de los lugares, levanta las mazmorras sala a sala según se van viendo y enseña documentos. Cada cosa es una acción que la mesa ejecuta.
+- **Dados a la vista.** El narrador nunca tira. Pide la tirada y sale en pantalla, o se teclea lo que haya salido en un dado de verdad. Las de los enemigos las tira la mesa.
+- **El archivo de máster** se carga en la mesa desde el equipo (Ajustes). Se queda en ese navegador y solo se le manda al narrador; en la pantalla no se enseña. Trae también las instrucciones del narrador y las palabras que no puede decir hasta que el director levante el veto, así que nada de eso está en este repositorio.
+- **La consola del director** es la misma dirección acabada en `#consola`, abierta en el móvil con la cuenta del dueño. Desde ahí se le habla al narrador sin que se vea en la pantalla de todos, se contestan sus consultas, se aprueba o se tumba lo que improvisa y se corrige el estado (día, puntos de golpe, relojes).
+- **La partida se guarda sola**, en el navegador y en el almacén privado del dueño del artefacto, y sigue donde estaba al recargar.
+- La vista de máster del mapa (tecla M) queda desactivada en la mesa: esa pantalla la ven todos.
 
 ## Personajes
 

@@ -1,0 +1,111 @@
+/* mesa.css — la mesa de juego y la consola del director. Solo se ven cuando la página se abre como artefacto de Claude. */
+
+/* ---------- la mesa, sobre el mapa ---------- */
+body.mesa .deMaster { display: none; }   /* esta pantalla la ven todos: aquí no se abre la vista de máster */
+#mesa[hidden], #consola[hidden] { display: none; }
+.mesa-panel { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(880px, calc(100vw - 24px)); max-height: 42vh; max-height: 42dvh; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px;
+  background: rgba(14, 16, 21, 0.9); border: 1px solid var(--borde); border-radius: 12px; backdrop-filter: blur(10px); z-index: 6; font-family: var(--ui); }
+body.foto .mesa-panel, body.portada-activa .mesa-panel { display: none; }
+.mesa-panel.plegada { width: auto; max-width: calc(100vw - 24px); }
+.mesa-panel.plegada > :not(.mesa-cab) { display: none; }
+.mesa-cab { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.mesa-pjs { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.mesa-pj { position: relative; overflow: hidden; display: flex; gap: 8px; align-items: baseline; padding: 5px 10px 7px; background: rgba(239, 230, 210, 0.06); border: 1px solid var(--borde); border-radius: 8px; font-size: 0.86rem; }
+.mesa-pj b { font: 600 0.95rem var(--serif); }
+.mesa-pj .pg { color: var(--tenue); font-variant-numeric: tabular-nums; }
+.mesa-pj i { position: absolute; left: 0; bottom: 0; height: 3px; background: #7fb069; }
+.mesa-pj.caido { border-color: #b0503a; } .mesa-pj.caido i { background: #b0503a; }
+.mesa-botones { display: flex; gap: 6px; flex: none; }
+.mesa-b { padding: 6px 11px; background: none; border: 1px solid var(--borde); border-radius: 8px; font-size: 0.84rem; color: var(--crema); }
+.mesa-b:hover { border-color: var(--oro); }
+.mesa-b:disabled, .mesa-enviar:disabled { opacity: 0.45; cursor: default; }
+.mesa-enviar { padding: 9px 18px; background: rgba(224, 184, 94, 0.16); border: 1px solid rgba(224, 184, 94, 0.6); border-radius: 8px; font-weight: 600; color: var(--crema); }
+.mesa-enviar:hover:not(:disabled) { background: rgba(224, 184, 94, 0.28); }
+.mesa-escena:empty { display: none; }
+.mesa-combate { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.86rem; }
+.mesa-combate li { padding: 3px 9px; border: 1px solid var(--borde); border-radius: 999px; }
+.mesa-combate li.ronda { border: none; color: var(--oro); padding-left: 0; }
+.mesa-combate li.toca { border-color: var(--oro); background: rgba(224, 184, 94, 0.14); }
+.mesa-combate small { color: var(--tenue); }
+.mesa-fichas { margin: 0; font-size: 0.84rem; color: var(--tenue); } .mesa-fichas b { color: var(--crema); font-weight: 600; }
+.mesa-relato { flex: 1; min-height: 76px; overflow: auto; padding-right: 6px; scroll-behavior: smooth; }
+.mesa-relato p { margin: 0 0 8px; }
+.mesa-relato .anciano p { font: 1.22rem/1.5 var(--serif); color: #f3ead6; }
+.mesa-relato .anciano .dicho b { color: var(--oro); font-weight: 600; }
+.mesa-relato .jugador { font-size: 0.9rem; color: var(--tenue); } .mesa-relato .jugador b { color: var(--crema); }
+.mesa-relato .dado { font-size: 0.86rem; color: #a9c7e8; }
+.mesa-relato .fuera { font-size: 0.9rem; padding: 6px 10px; border-left: 2px solid var(--oro); background: rgba(224, 184, 94, 0.07); border-radius: 0 6px 6px 0; }
+.mesa-relato .en-curso:empty::after { content: '…'; color: var(--tenue); font: 1.2rem var(--serif); }
+.mesa-bienvenida { text-align: center; padding: 8px 0 4px; } .mesa-bienvenida p { font: italic 1.05rem var(--serif); }
+.mesa-estado { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.86rem; min-height: 0; } .mesa-estado:empty { display: none; }
+.mesa-estado .pensando { font-style: italic; color: var(--tenue); } .fallo { color: #f0a58f; }
+.mesa-habla[hidden] { display: none; }
+.mesa-habla { display: flex; flex-direction: column; gap: 6px; }
+.mesa-quien { display: flex; gap: 5px; flex-wrap: wrap; }
+.mesa-quien button { padding: 4px 10px; background: none; border: 1px solid var(--borde); border-radius: 999px; font-size: 0.82rem; color: var(--tenue); }
+.mesa-quien button.activo { border-color: var(--oro); color: var(--crema); background: rgba(224, 184, 94, 0.12); }
+.mesa-cola { margin: 0; padding: 0; list-style: none; font-size: 0.86rem; } .mesa-cola:empty { display: none; }
+.mesa-cola li { padding: 2px 0; } .mesa-cola button { margin-left: 6px; background: none; border: none; color: var(--tenue); font-size: 1rem; }
+.mesa-fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mesa-habla .mesa-fila { flex-wrap: nowrap; align-items: stretch; }
+.mesa-panel textarea, .mesa-ventana input[type=text], .mesa-ventana input[type=number], .mesa-ventana select { background: #1b1e26; border: 1px solid var(--borde); border-radius: 8px; color: var(--crema); font: inherit; padding: 8px 10px; }
+#mesaCampo { flex: 1; min-width: 0; resize: none; font-size: 1rem; line-height: 1.35; }
+.mesa-mic { padding: 0 12px; background: none; border: 1px solid var(--borde); border-radius: 8px; font-size: 1.1rem; } .mesa-mic.activo { border-color: #d86a55; background: rgba(216, 106, 85, 0.2); }
+
+/* ---------- ventanas de la mesa ---------- */
+.mesa-capa { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 9, 12, 0.6); z-index: 12; padding: 16px; } .mesa-capa[hidden] { display: none; }
+.mesa-ventana { grid-area: 1 / 1; width: min(560px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; padding: 16px 20px 20px; background: #171a21; border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55); }
+.mesa-ventana.ajustes { width: min(900px, 100%); } .mesa-ventana.dados { width: min(720px, 100%); }
+.mesa-ventana > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 10px; }
+.mesa-ventana h2 { margin: 0; font: 600 1.35rem var(--serif); } .mesa-ventana h3 { margin: 16px 0 6px; font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--oro); }
+.mesa-ventana p { margin: 0 0 10px; font-size: 0.92rem; line-height: 1.5; } .mesa-ventana .nota { color: var(--tenue); font-size: 0.82rem; }
+.mesa-ventana label { font-size: 0.86rem; color: var(--tenue); } .mesa-ventana label.ancho { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.mesa-x { width: 32px; height: 32px; background: none; border: none; font-size: 1.3rem; color: var(--tenue); border-radius: 6px; } .mesa-x:hover:not(:disabled) { color: var(--crema); background: rgba(239, 230, 210, 0.08); }
+.mesa-ventana.documento { background: #efe6d2; color: #2a2018; border-color: #b7a77f; } .mesa-ventana.documento h2 { color: #2a2018; } .mesa-ventana.documento .mesa-x { color: #5a4a35; }
+.mesa-doc p { font: 1.1rem/1.6 var(--serif); color: #2a2018; }
+.mesa-tabla { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 64px 72px 60px auto auto; gap: 6px; align-items: center; margin: 0 0 10px; }
+.mesa-tabla > div { display: contents; } .mesa-tabla .cab span { font-size: 0.72rem; color: var(--tenue); }
+.mesa-tabla input, .mesa-tabla select { width: 100%; min-width: 0; padding: 6px 8px; }
+.mesa-pjedit .grande { font: 600 1.5rem var(--serif); }
+.mesa-dados { display: flex; flex-direction: column; gap: 10px; }
+.tirada { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; }
+.tirada .quien { flex: 1; min-width: 180px; display: flex; flex-direction: column; } .tirada .quien b { font: 600 1.15rem var(--serif); } .tirada .quien span { font-size: 0.86rem; color: var(--tenue); }
+.tirada label { display: inline-flex; align-items: center; gap: 8px; } .tirada input.mod, .tirada input.fisico { width: 74px; } .tirada input.mal { border-color: #d86a55; } .tirada .o { color: var(--tenue); font-size: 0.82rem; }
+.tirada.hecha .total { font: 700 2.6rem/1 var(--serif); color: var(--oro); min-width: 70px; text-align: center; animation: mesa-dado 0.5s ease-out; }
+.tirada.critico { border-color: #7fb069; } .tirada.critico .total { color: #a9d68f; } .tirada.pifia { border-color: #b0503a; } .tirada.pifia .total { color: #f0a58f; }
+.tirada small { flex-basis: 100%; color: var(--tenue); }
+@keyframes mesa-dado { from { transform: scale(0.4) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tirada.hecha .total { animation: none; } .mesa-relato { scroll-behavior: auto; } }
+@media (max-width: 760px) { .mesa-tabla { grid-template-columns: 1fr 1fr; } .mesa-tabla .cab { display: none; } .mesa-relato .anciano p { font-size: 1.05rem; } .mesa-cab { flex-wrap: wrap; } }
+
+/* ---------- elegir qué abrir, en pantallas pequeñas ---------- */
+.elegir-vista { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; background: var(--tinta); padding: 24px; }
+.elegir-vista h2 { margin: 0 0 8px; font: 600 1.6rem var(--serif); }
+.elegir-vista button { width: min(320px, 100%); padding: 14px; background: rgba(224, 184, 94, 0.14); border: 1px solid rgba(224, 184, 94, 0.55); border-radius: 10px; font-size: 1rem; color: var(--crema); }
+
+/* ---------- la consola del director ---------- */
+body.consola { overflow: auto; height: auto; min-height: 100%; }
+body.consola > :not(#consola):not(script) { display: none !important; }
+#consola { max-width: 640px; margin: 0 auto; padding: 14px 14px 40px; font-size: 1rem; }
+.con-cab h1 { margin: 0; font: 600 1.3rem var(--serif); } .con-pie { margin: 2px 0 10px; font-size: 0.8rem; color: var(--tenue); } .con-pie.fallo { color: #f0a58f; }
+.con-pestanas { position: sticky; top: 0; display: flex; gap: 4px; padding: 6px 0; background: var(--tinta); overflow-x: auto; z-index: 2; }
+.con-pestanas button { flex: 1; padding: 10px 8px; background: none; border: 1px solid var(--borde); border-radius: 8px; font-size: 0.88rem; color: var(--tenue); white-space: nowrap; }
+.con-pestanas button[aria-current] { border-color: var(--oro); color: var(--crema); background: rgba(224, 184, 94, 0.12); }
+.con-cuerpo { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+.con-cuerpo h2 { margin: 12px 0 0; font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--oro); }
+.con-cuerpo p { margin: 0; line-height: 1.45; } .con-cuerpo ul, .con-cuerpo ol { margin: 4px 0 0; padding-left: 20px; line-height: 1.45; } .con-cuerpo li { margin-bottom: 4px; } .con-cuerpo li.toca { color: var(--oro); }
+.con-cuerpo textarea, .con-cuerpo input[type=text], .con-cuerpo input[type=number], .con-cuerpo select { width: 100%; background: #1b1e26; border: 1px solid var(--borde); border-radius: 8px; color: var(--crema); font: inherit; padding: 10px; }
+.con-cuerpo input[type=number] { width: 84px; } .con-cuerpo input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
+.con-fila { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .con-fila input[type=text] { flex: 1; min-width: 140px; }
+.con-ancho { display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; color: var(--tenue); } .con-veto { flex-direction: row; align-items: center; gap: 8px; color: var(--crema); padding: 10px; border: 1px dashed #b0503a; border-radius: 8px; }
+.con-b { padding: 11px 14px; min-height: 44px; background: none; border: 1px solid var(--borde); border-radius: 8px; color: var(--crema); font-size: 0.92rem; } .con-b.fuerte { background: rgba(224, 184, 94, 0.16); border-color: rgba(224, 184, 94, 0.6); font-weight: 600; } .con-b.mini { padding: 6px 12px; min-height: 36px; }
+.con-estado { padding: 8px 10px; background: rgba(239, 230, 210, 0.05); border-radius: 8px; font-size: 0.88rem; }
+.con-nota { color: var(--tenue); font-size: 0.86rem; } .con-nota.fuerte { color: var(--oro); } .con-aviso { padding: 30px 10px; text-align: center; font: italic 1.05rem var(--serif); }
+.con-tarjeta { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; } .con-tarjeta pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 0.74rem; color: var(--tenue); }
+.con-de { color: var(--tenue); font-size: 0.9rem; } .con-dado { color: #a9c7e8; font-size: 0.86rem; }
+.con-pj { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borde); } .con-pj .con-fila { grid-column: 1 / -1; }
+.con-reg { font-size: 0.82rem; color: var(--tenue); } .con-reg .aviso, .con-reg .fallo { color: #f0a58f; }
+/* en pantallas medianas (tableta, portátil) el panel se arrima a la derecha para no pisar los mandos de cámara; en las pequeñas, los mandos se quitan (se pellizca) */
+@media (min-width: 761px) and (max-width: 1460px) { .mesa-panel:not(.plegada) { left: auto; right: 12px; transform: none; width: min(880px, calc(100vw - 296px)); } }
+@media (max-width: 760px) { body.mesa .camara { display: none; } }
+body.en-claude #personajes { display: none; }   /* dentro de Claude no se sale de la página: las figuras se ven en la web pública */

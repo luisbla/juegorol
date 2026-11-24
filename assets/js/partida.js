@@ -213,5 +213,7 @@ export async function crearPartida({ mundo, terreno, lugares, escena, viajes, h,
   }
 
   aplicar();
-  return { get estado() { return estado; }, get edicion() { return edicion; }, ponerGrupo, viajar, actualizar, anotar, visitar };
+  // fijar: la mesa de juego guarda la partida en otro sitio y la vuelca aquí (día, grupo, visitas, héroes)
+  const fijar = cambios => { Object.assign(estado, structuredClone(cambios)); cambiar(); };
+  return { get estado() { return estado; }, get edicion() { return edicion; }, ponerGrupo, viajar, actualizar, anotar, visitar, fijar };
 }

@@ -228,9 +228,12 @@ async function iniciar() {
     camara.position.copy(c.vista.pos); control.target.copy(c.vista.objetivo);
     pintarFicha(); velo.classList.remove('puesto');
   }
+  let enPortada = false;
+  function quitarPortada() { if (!enPortada) return; enPortada = false; document.querySelector('#carga')?.classList.add('fuera'); document.body.classList.remove('portada-activa'); }
   // Entrar en un lugar con interior: se levanta una vez y luego se reutiliza.
   async function entrar(l) {
     if (dentro) return;
+    quitarPortada();   // si algo entra en un lugar con la portada puesta, la portada deja de mandar en la cámara
     dentro = l;
     if (!ciudades.has(l.datos.id)) ciudades.set(l.datos.id, l.datos.tipo === 'taberna' ? crearInterior(l.datos) : l.datos.tipo === 'capital' || l.datos.tipo === 'puerto' ? crearCiudad(l.datos, mundo, { movil }) : crearEntrada(l.datos));
     // la cámara se echa encima del lugar antes del fundido; al volver se recupera la vista que había
@@ -465,7 +468,7 @@ async function iniciar() {
   mm.ver.querySelector('input').addEventListener('change', ev => master.ver(ev.target.checked));
   mm.quitar.addEventListener('click', () => master.quitar());
   mm.libro.addEventListener('click', () => codice.abrir('Máster'));
-  addEventListener('keydown', ev => { if ((ev.key === 'm' || ev.key === 'M') && master.cargado && !ev.target.matches('input, textarea, select') && !ev.ctrlKey && !ev.metaKey) master.ver(!master.visible); });
+  addEventListener('keydown', ev => { if ((ev.key === 'm' || ev.key === 'M') && master.cargado && !document.body.classList.contains('mesa') && !ev.target.matches('input, textarea, select') && !ev.ctrlKey && !ev.metaKey) master.ver(!master.visible); });
   codice = crearCodice({ mundo, h, master, visible: l => !l.oculto && !porId[l.id]?.tapado, ir: id => { if (dentro) return; seleccionar(id, true); } });
   master.ver(false);   // aunque el archivo esté guardado, al abrir no se enseña nada: hay que pedirlo
   $('#abrirCodice').addEventListener('click', () => codice.abrir());
@@ -542,8 +545,8 @@ async function iniciar() {
   requestAnimationFrame(cuadro);
   // Portada: el mapa gira despacio detrás del título hasta que se entra. El clic de entrada sirve además para poder sonar.
   const conEnlace = /(lugar|partida)=/.test(location.hash);
-  let enPortada = !conEnlace && !reducir;
-  const entrarAlMapa = conSonido => { enPortada = false; carga.classList.add('fuera'); document.body.classList.remove('portada-activa'); if (conSonido && !musica.activa) botonMusica.click(); vistaGeneral(true); lienzo.focus(); };
+  enPortada = !conEnlace && !reducir;
+  const entrarAlMapa = conSonido => { quitarPortada(); if (conSonido && !musica.activa) botonMusica.click(); vistaGeneral(true); lienzo.focus(); };
   if (enPortada) {
     document.body.classList.add('portada-activa'); carga.classList.add('lista'); $('#cargaTexto').textContent = 'Cuatro tierras, una frontera que arde y un invierno que llega pronto.'; $('#carga .entradas').hidden = false;
     $('#entrarSon').addEventListener('click', () => entrarAlMapa(true)); $('#entrarMudo').addEventListener('click', () => entrarAlMapa(false)); $('#entrarSon').focus();
@@ -558,6 +561,27 @@ async function iniciar() {
     ponerHora: v => { hora = v; ponerReloj(false); barra.value = v; pintarHora(); },
     equipo: { tactil, tableta, pequena, get nivel() { return render.nivel; }, get oclusion() { return render.oclusion; }, pixeles: renderer.getPixelRatio() },
     enPantalla: id => { const v = porId[id].base.clone().project(camara); return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]; },
+    // ---- para la mesa de juego (mesa.js): viajar de verdad con el grupo, entrar y salir, y abrir una planta con solo las salas ya vistas
+    mundo, viajes, porId, get dentro() { return dentro?.datos.id ?? null; }, get hora() { return hora; },
+    salirDelTodo: async () => { while (pila.length) await salir(); },
+    async viajarGrupo(destino) {
+      const de = partida.estado.grupo, r = de && de !== destino ? viajes.ruta(de, destino) : null; if (!r) return null;
+      quitarPortada();
+      while (pila.length) await salir();
+      const caja = viajes.caja(r), centro = caja.getCenter(new THREE.Vector3()), tam = caja.getSize(new THREE.Vector3()), t = Math.tan(THREE.MathUtils.degToRad(camara.fov / 2));
+      const dist = Math.max(260, Math.max(tam.x * 0.7 / (t * camara.aspect), tam.z * 0.9 / t));
+      await volar(new THREE.Vector3(centro.x, Math.cos(0.6) * dist, centro.z + Math.sin(0.6) * dist), centro, 1100);
+      await viajes.mostrar(r);
+      const inf = partida.viajar(r, de, destino); viajes.limpiar(); seleccionar(destino, false);
+      return { ...inf, km: Math.round(r.km), de, a: destino };
+    },
+    async abrirPlanta(id, planta, nivel = 0) {
+      if (dentro && dentro.datos.id !== id) while (pila.length) await salir();
+      if (!dentro) { seleccionar(id, false); await entrar(porId[id]); }
+      while (pila.length > 1) await salir();
+      await abrir(crearMazmorra(planta, id + '-mesa'), `Bajo ${porId[id].datos.nombre}`, 'ruina');
+      if (nivel && ciudad?.verPlanta) { ciudad.verPlanta(nivel); if (ciudad.vista) { camara.position.copy(ciudad.vista.pos); control.target.copy(ciudad.vista.objetivo); } pintarFicha(); }
+    },
   };
 }
 
