@@ -2,6 +2,7 @@
 // Solo se enciende cuando la página se abre como artefacto de Claude y quien mira carga su archivo de máster.
 // Ese archivo trae las instrucciones del narrador y lo que no puede decirse todavía; aquí no hay nada de eso: solo la mecánica.
 // La pantalla es la de todos: lo que se pinta aquí lo ven los jugadores. Lo reservado va a la consola del director (consola.js).
+import { crearAnciano } from './anciano.js';
 import { h, capacidades, documentos, CLAVE_LOCAL, CLAVE_MASTER, MODELOS, ESFUERZOS, VOCES, estadoInicial, completar, pjNuevo, crearFiltro, leerDados, tirar, hora12, recortar, limpiarEntrada, sinTildes } from './mesa-comun.js';
 import { fijarClima } from './clima.js';
 import { CLASES, ESPECIES, HEROES_BASE } from './comitiva.js';
@@ -296,18 +297,45 @@ export async function iniciarMesa() {
   async function turno(lineas) {
     if (ocupado || !lineas?.length) return;
     if (!master?.narrador?.prompt) { ultimoFallo = master ? 'Este archivo de máster es antiguo: no trae las instrucciones del Anciano. Carga el nuevo.' : 'Falta el archivo de máster: se carga en Ajustes.'; pintar(); return; }
-    ocupado = true; try { cap.tts?.stop?.(); } catch { /* sin voz */ }
+    ocupado = true; callar();
     try { let pend = lineas, vueltas = 0; while (pend?.length && vueltas < 5 && !est.pausa) { vueltas++; pend = await unaVuelta(pend); } if (pend?.length) anotarRegistro('aviso', 'La mesa cortó una cadena de respuestas del narrador para no gastar de más.'); }
     finally { ocupado = false; clearInterval(relojPensar); guardar(); }
   }
 
   /* ---------- voz ---------- */
-  let sinVoz = !cap.tts, ultimoRelato = '';
-  const vozDe = nombre => { const otras = VOCES.filter(v => v !== est.cfg.vozNarrador); let s = 0; for (const c of nombre) s = (s * 31 + c.codePointAt(0)) >>> 0; return otras[s % otras.length]; };
+  // Dos motores. La voz de Claude suena más natural, pero el acento lo pone ella (se le pide castellano de España) y no tiene tono que bajar.
+  // La del equipo (la que traiga el navegador) suena más a máquina, pero es la castellana que haya instalada y se le puede poner grave.
+  const sintesis = (() => { try { return window.speechSynthesis ?? null; } catch { return null; } })();
+  let vocesEquipo = [], claudeSinVoz = !cap.tts, ultimoRelato = '', tanda = 0, hablaHasta = 0, vozSuelta = false;
+  // del equipo solo se ofrecen las voces de España; si no tiene ninguna, las españolas que haya (con su país a la vista)
+  const leerVoces = () => { try { const es = (sintesis?.getVoices() || []).filter(v => /^es([-_]|$)/i.test(v.lang)).sort((a, b) => a.name.localeCompare(b.name)), deAqui = es.filter(v => /^es[-_]ES/i.test(v.lang)); vocesEquipo = deAqui.length ? deAqui : es; } catch { vocesEquipo = []; } };
+  leerVoces(); try { sintesis?.addEventListener?.('voiceschanged', leerVoces); } catch { /* sin aviso: valen las que hubiera */ }
+  const motor = () => est.cfg.motor === 'equipo' && vocesEquipo.length ? 'equipo' : cap.tts && !claudeSinVoz ? 'claude' : vocesEquipo.length ? 'equipo' : null;
+  const sinVoz = () => !motor();
+  const cuenta = nombre => { let n = 0; for (const c of nombre) n = (n * 31 + c.codePointAt(0)) >>> 0; return n; };
+  const vozDe = nombre => { const otras = VOCES.filter(v => v !== est.cfg.vozNarrador); return otras[cuenta(nombre) % otras.length]; };
+  const callar = () => { tanda++; try { cap.tts?.stop?.(); } catch { /* sin voz de Claude */ } try { sintesis?.cancel(); } catch { /* sin voz del equipo */ } hablaHasta = 0; if (motor() === 'equipo') ponHablando(false); };
+  // en tabletas y móviles la voz del equipo solo arranca si ya sonó una vez dentro de un toque: se le da ese toque al enviar
+  const soltarVoz = () => { if (vozSuelta || motor() !== 'equipo') return; vozSuelta = true; try { sintesis.speak(new SpeechSynthesisUtterance(' ')); } catch { /* ya hablará cuando pueda */ } };
   async function hablar(texto) {
-    ultimoRelato = texto; if (sinVoz || !est.cfg.voz || !texto) return;
-    const lineas = texto.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const m = /^(\p{Lu}[\p{L}'’ .-]{1,38}):\s+\S/u.exec(l); return { text: l.slice(0, 1900), voice: m ? vozDe(m[1]) : est.cfg.vozNarrador, rate: est.cfg.ritmo, language: 'es' }; });
-    try { await cap.tts.speak(lineas, { language: 'es', rate: est.cfg.ritmo }); } catch (e) { if (e?.code === 'not_granted' || e?.code === 'capability_disabled') { sinVoz = true; pintar(); } }
+    ultimoRelato = texto; if (!texto) return;
+    const m = est.cfg.voz ? motor() : null;
+    if (!m) { hablaHasta = performance.now() + Math.min(14000, 1500 + texto.length * 45); return; }   // sin voz, el Anciano gesticula lo que se tarda en leerlo
+    const partes = texto.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const q = /^(\p{Lu}[\p{L}'’ .-]{1,38}):\s+\S/u.exec(l); return { texto: l.slice(0, 1900), pnj: q ? q[1] : null }; });
+    if (m === 'claude') {
+      try { await cap.tts.speak(partes.map(x => ({ text: x.texto, voice: x.pnj ? vozDe(x.pnj) : est.cfg.vozNarrador, rate: est.cfg.ritmo, language: 'es-ES' })), { language: 'es-ES', rate: est.cfg.ritmo }); }
+      catch (e) { if (e?.code === 'not_granted' || e?.code === 'capability_disabled') { claudeSinVoz = true; pintar(); } }
+      return;
+    }
+    try {
+      sintesis.cancel(); const mia = ++tanda, voz = vocesEquipo.find(v => v.name === est.cfg.vozEquipo) || vocesEquipo[0]; let quedan = partes.length;
+      for (const x of partes) {
+        const u = new SpeechSynthesisUtterance(x.texto); u.voice = voz; u.lang = voz.lang; u.rate = est.cfg.ritmo;
+        u.pitch = x.pnj ? Math.min(1.6, 1 + (cuenta(x.pnj) % 4) * 0.15) : est.cfg.tono;   // el Anciano, grave; cada PNJ, en su altura
+        u.onstart = () => { if (mia === tanda) ponHablando(true); }; u.onend = u.onerror = () => { if (mia === tanda && --quedan <= 0) ponHablando(false); };
+        sintesis.speak(u);
+      }
+    } catch { ponHablando(false); }
   }
 
   /* ---------- órdenes del director (llegan de su consola) ---------- */
@@ -321,8 +349,8 @@ export async function iniciarMesa() {
         case 'quitar_fija': est.director.fijas.splice(+o.i, 1); break;
         case 'respuesta': { const c = est.consultas.find(x => x.id === o.consulta); if (c && texto) { c.respuesta = texto; est.director.sueltas.push(`Respuesta a tu consulta «${c.pregunta}»: ${texto}`); } break; }
         case 'improvisado': { const i = est.improvisado.find(x => x.id === o.improvisado); if (i) { i.veredicto = o.veredicto === 'no' ? 'no' : 'vale'; if (i.veredicto === 'no') est.director.sueltas.push(`Lo que improvisaste («${i.texto}») no vale${texto ? ': ' + texto : '. No lo uses más.'}`); } break; }
-        case 'pausa': est.pausa = !!o.si; if (est.pausa) { try { ctl?.abort(); cap.tts?.stop?.(); } catch { /* nada que parar */ } } break;
-        case 'parar': try { ctl?.abort(); cap.tts?.stop?.(); } catch { /* nada que parar */ } break;
+        case 'pausa': est.pausa = !!o.si; if (est.pausa) { try { ctl?.abort(); } catch { /* nada que parar */ } callar(); } break;
+        case 'parar': try { ctl?.abort(); } catch { /* nada que parar */ } callar(); break;
         case 'decir': if (texto) { est.turnos.push({ dia: dia(), de: [], anciano: limpio(texto), fuera: [], dados: [] }); hablar(limpio(texto)); } break;
         case 'pj': { const p = est.pjs.find(x => x.id === o.pj); if (!p) break; if (['pg', 'pgMax', 'ca', 'nivel'].includes(o.campo)) p[o.campo] = Math.max(0, Math.round(+o.valor || 0)); else if (o.campo === 'cond') p.cond = Array.isArray(o.valor) ? o.valor.map(String).slice(0, 8) : []; p.pg = Math.min(p.pg, p.pgMax); break; }
         case 'estado':
@@ -352,8 +380,8 @@ export async function iniciarMesa() {
   const estadoAnciano = h('div', { class: 'mesa-estado', role: 'status' }), zonaQuien = h('div', { class: 'mesa-quien', role: 'radiogroup', 'aria-label': 'Quién habla' }), zonaCola = h('ul', { class: 'mesa-cola' });
   const bMic = h('button', { type: 'button', class: 'mesa-mic', title: 'Dictar', 'aria-label': 'Dictar con el micrófono', 'aria-pressed': 'false', hidden: !cap.dictation }, '🎙');
   const bEnviar = h('button', { type: 'submit', class: 'mesa-enviar' }, 'Enviar');
-  const bPausa = h('button', { type: 'button', class: 'mesa-b', onclick: () => { est.pausa = !est.pausa; if (est.pausa) { try { ctl?.abort(); cap.tts?.stop?.(); } catch { /* nada */ } } guardar(); } }, 'Pausa');
-  const bVoz = h('button', { type: 'button', class: 'mesa-b', title: 'Repetir o callar la voz', onclick: () => { if (hablando) { try { cap.tts.stop(); } catch { /* nada */ } } else hablar(ultimoRelato || est.turnos.at(-1)?.anciano || ''); } }, 'Voz');
+  const bPausa = h('button', { type: 'button', class: 'mesa-b', onclick: () => { est.pausa = !est.pausa; if (est.pausa) { try { ctl?.abort(); } catch { /* nada */ } callar(); } guardar(); } }, 'Pausa');
+  const bVoz = h('button', { type: 'button', class: 'mesa-b', title: 'Repetir o callar la voz', onclick: () => { if (hablando) callar(); else hablar(ultimoRelato || est.turnos.at(-1)?.anciano || ''); } }, 'Voz');
   const bAjustes = h('button', { type: 'button', class: 'mesa-b', onclick: () => abrirAjustes() }, 'Ajustes');
   const bPlegar = h('button', { type: 'button', class: 'mesa-b mesa-plegar', 'aria-expanded': 'true', onclick: () => { abierta = !abierta; pintar(); } }, 'Ocultar');
   const forma = h('form', { class: 'mesa-habla', onsubmit: ev => { ev.preventDefault(); enviar(true); } }, zonaQuien, zonaCola, h('div', { class: 'mesa-fila' }, campo, bMic, bEnviar));
@@ -361,12 +389,16 @@ export async function iniciarMesa() {
   const capa = h('div', { class: 'mesa-capa', hidden: true });
   raiz.replaceChildren(panel, capa); raiz.hidden = false;
   let hablando = false;
-  try { cap.tts?.onState?.(({ state }) => { hablando = state === 'speaking'; bVoz.textContent = hablando ? 'Callar' : 'Voz'; }); } catch { /* sin voz */ }
+  function ponHablando(v) { hablando = !!v; bVoz.textContent = hablando ? 'Callar' : 'Voz'; }
+  try { cap.tts?.onState?.(({ state }) => ponHablando(state === 'speaking')); } catch { /* sin voz */ }
+  // el Anciano, a la vista: asomado detrás del panel. Habla mientras suena la voz (o mientras llega el texto), piensa mientras se espera la respuesta.
+  const anciano = crearAnciano({ estado: () => hablando || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado ? 'piensa' : 'reposo' });
+  if (anciano) panel.prepend(anciano.el);
   campo.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); enviar(!ev.shiftKey); } ev.stopPropagation(); });
   for (const t of ['keyup', 'keypress']) campo.addEventListener(t, ev => ev.stopPropagation());
   function lineaActual() { const t = limpiarEntrada(campo.value); if (!t) return null; const p = est.pjs.find(x => x.id === quien); return { quien: p ? nombrePj(p) : 'El grupo', pj: p?.id, texto: t }; }
   function enviar(ya) {
-    const l = lineaActual(); if (l) { cola.push(l); campo.value = ''; }
+    soltarVoz(); const l = lineaActual(); if (l) { cola.push(l); campo.value = ''; }
     if (!ya || ocupado || !cola.length || est.pausa) { pintar(); return; }
     antes = JSON.stringify({ ...est, mapa: structuredClone(mapa.partida.estado), hora: mapa.hora });
     const lote = cola; cola = []; turno(lote);
@@ -376,7 +408,7 @@ export async function iniciarMesa() {
     let base = '';
     try { cap.dictation.onPartial(({ text }) => { campo.value = (base + ' ' + text).trim(); }); cap.dictation.onFinal(({ text }) => { base = (base + ' ' + text).trim(); campo.value = base; });
       cap.dictation.onState(({ state }) => { dictando = state === 'listening'; bMic.setAttribute('aria-pressed', String(dictando)); bMic.classList.toggle('activo', dictando); }); } catch { /* sin dictado */ }
-    bMic.addEventListener('click', () => { if (dictando) { cap.dictation.stop().catch(() => {}); return; } base = campo.value.trim(); try { cap.tts?.stop?.(); } catch { /* nada */ } cap.dictation.start().catch(e => { if (e?.code === 'not_granted') bMic.hidden = true; }); });
+    bMic.addEventListener('click', () => { if (dictando) { cap.dictation.stop().catch(() => {}); return; } base = campo.value.trim(); callar(); cap.dictation.start().catch(e => { if (e?.code === 'not_granted') bMic.hidden = true; }); });
   }
 
   const parrafos = texto => String(texto || '').split(/\n+/).filter(l => l.trim()).map(l => { const m = /^(\p{Lu}[\p{L}'’ .-]{1,38}):\s+(.+)$/u.exec(l.trim()); return m ? h('p', { class: 'dicho' }, h('b', {}, m[1] + ': '), m[2]) : h('p', {}, l.trim()); });
@@ -387,7 +419,7 @@ export async function iniciarMesa() {
       ...(ultimoFallo ? [h('span', { class: 'fallo' }, ultimoFallo)] : []), ...(guardadoMal ? [h('span', { class: 'fallo' }, ' La partida no se está guardando en la nube: sigue en este navegador.')] : []));
   }
   function pintar() {
-    panel.classList.toggle('plegada', !abierta); bPlegar.textContent = abierta ? 'Ocultar' : 'Mesa'; bPlegar.setAttribute('aria-expanded', String(abierta)); bPausa.textContent = est.pausa ? 'En pausa' : 'Pausa'; bVoz.hidden = sinVoz;
+    panel.classList.toggle('plegada', !abierta); bPlegar.textContent = abierta ? 'Ocultar' : 'Mesa'; bPlegar.setAttribute('aria-expanded', String(abierta)); bPausa.textContent = est.pausa ? 'En pausa' : 'Pausa'; bVoz.hidden = sinVoz();
     zonaPjs.replaceChildren(...est.pjs.map(p => h('button', { type: 'button', class: 'mesa-pj' + (p.pg === 0 ? ' caido' : ''), title: `${p.clase} ${p.especie} · CA ${p.ca}${p.cond.length ? ' · ' + p.cond.join(', ') : ''}`, onclick: () => abrirPj(p) },
       h('b', {}, nombrePj(p)), h('span', { class: 'pg' }, `${p.pg}/${p.pgMax}`), h('i', { style: `width:${Math.round(100 * p.pg / Math.max(1, p.pgMax))}%` }))));
     const c = est.combate;
@@ -482,9 +514,15 @@ export async function iniciarMesa() {
             : h('div', { class: 'mesa-fila' }, h('button', { type: 'button', class: 'mesa-b', onclick: () => { if (!seguro) { seguro = true; pinta(); return; } const cfg = est.cfg, pjs = est.pjs.map(p => ({ ...p, cond: [], cosas: [], callado: 0 })), visto = est.ordenVisto; est = estadoInicial(); est.cfg = cfg; est.pjs = pjs; est.ordenVisto = visto; mapa.partida.fijar({ dia: 1, grupo: null, visitados: {}, diario: [], descubiertos: [] }); cola = []; guardar(); v.quitar(); } }, seguro ? 'Sí, borrar la partida y empezar de cero' : 'Empezar de cero…'), seguro ? h('button', { type: 'button', class: 'mesa-b', onclick: () => { seguro = false; pinta(); } }, 'No') : null),
           !est.empezada ? h('p', { class: 'nota falta', role: 'status' }, 'Para empezar hace falta el archivo de máster, situar al grupo y dar nombre al menos a un personaje.') : null),
         h('section', {}, h('h3', {}, 'Voz y narrador'),
-          h('div', { class: 'mesa-fila' }, sinVoz ? h('span', {}, 'La voz no está disponible en este navegador: el texto sale en pantalla.') : h('label', {}, h('input', { type: 'checkbox', checked: est.cfg.voz, onchange: ev => { est.cfg.voz = ev.target.checked; guardar(); } }), ' Leer en voz alta'),
-            sinVoz ? null : h('label', {}, 'Voz del Anciano ', elegir(VOCES, est.cfg.vozNarrador, x => { est.cfg.vozNarrador = x; guardar(); })), sinVoz ? null : h('label', {}, 'Ritmo ', elegir([['0.85', 'Pausado'], ['1', 'Normal'], ['1.15', 'Vivo']], String(est.cfg.ritmo), x => { est.cfg.ritmo = +x; guardar(); })),
-            sinVoz ? null : h('button', { type: 'button', class: 'mesa-b', onclick: () => hablar('Yo ya estaba aquí cuando estas tierras no tenían nombre.\nBrunilda: Pues aquí se paga antes de beber, abuelo.') }, 'Probar las voces')),
+          sinVoz() ? h('div', { class: 'mesa-fila' }, h('span', {}, 'Este navegador no tiene voz: el texto sale en pantalla.'))
+            : h('div', { class: 'mesa-fila' }, h('label', {}, h('input', { type: 'checkbox', checked: est.cfg.voz, onchange: ev => { est.cfg.voz = ev.target.checked; if (!est.cfg.voz) callar(); guardar(); } }), ' Leer en voz alta'),
+              h('label', {}, 'Qué voz ', elegir([...(cap.tts && !claudeSinVoz ? [['claude', 'La de Claude']] : []), ...(vocesEquipo.length ? [['equipo', 'La de este equipo']] : [])], motor(), x => { callar(); est.cfg.motor = x; guardar(); pinta(); })),
+              ...(motor() === 'claude' ? [h('label', {}, 'Timbre ', elegir(VOCES, est.cfg.vozNarrador, x => { est.cfg.vozNarrador = x; guardar(); }))]
+                : [h('label', {}, 'Voz ', elegir(vocesEquipo.map(v => [v.name, `${v.name.replace(/^(Microsoft|Google)\s+/, '')} (${v.lang})`]), (vocesEquipo.find(v => v.name === est.cfg.vozEquipo) || vocesEquipo[0])?.name, x => { est.cfg.vozEquipo = x; guardar(); })),
+                  h('label', {}, 'Tono ', elegir([['0.55', 'Muy grave'], ['0.7', 'Grave'], ['0.85', 'Algo grave'], ['1', 'El suyo']], String(est.cfg.tono), x => { est.cfg.tono = +x; guardar(); }))]),
+              h('label', {}, 'Ritmo ', elegir([['0.75', 'Lento'], ['0.85', 'Pausado'], ['1', 'Normal'], ['1.15', 'Vivo']], String(est.cfg.ritmo), x => { est.cfg.ritmo = +x; guardar(); })),
+              h('button', { type: 'button', class: 'mesa-b', onclick: () => hablar('Yo ya estaba aquí cuando estas tierras no tenían nombre. Y aquí sigo, que es lo raro.\nBrunilda: Pues aquí se paga antes de beber, abuelo.') }, 'Probar')),
+          sinVoz() ? null : h('p', { class: 'nota' }, motor() === 'claude' ? 'La voz de Claude es la más natural. Se le pide castellano de España, pero el acento lo decide ella y no se le puede bajar el tono: si no convence, prueba la de este equipo.' : vocesEquipo.some(v => /^es[-_]ES/i.test(v.lang)) ? 'La voz de este equipo es la que traiga el navegador: suena más a máquina, pero es castellana y se le puede poner grave.' : 'Este equipo no tiene ninguna voz de España instalada: estas son las españolas que hay.'),
           h('div', { class: 'mesa-fila' }, h('label', {}, 'Modelo ', elegir(MODELOS, est.cfg.modelo, x => { est.cfg.modelo = x; guardar(); })), h('label', {}, 'Cuánto piensa ', elegir(ESFUERZOS, est.cfg.esfuerzo, x => { est.cfg.esfuerzo = x; guardar(); }))),
           h('p', { class: 'nota' }, `En esta partida: ${est.uso.turnos} respuestas del Anciano, ${est.uso.enviados.toLocaleString('es')} caracteres enviados y ${est.uso.recibidos.toLocaleString('es')} recibidos.`)),
         h('section', {}, h('h3', {}, 'La consola del director'), h('p', {}, cap.dueno ? 'Abre este mismo artefacto en el móvil, con tu cuenta, y añade #consola al final de la dirección. Desde ahí le hablas al Anciano sin que se vea en esta pantalla.' : 'La consola solo la puede abrir el dueño de esta página.'), docs ? null : h('p', { class: 'fallo' }, 'Esta vista no tiene dónde guardar la partida en la nube: la consola no podrá conectarse.')));

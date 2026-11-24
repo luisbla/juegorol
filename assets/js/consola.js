@@ -94,7 +94,7 @@ export async function iniciarConsola() {
         h('p', { class: 'con-nota' }, 'Qué modelo ha contestado de verdad, y cuánto ha tardado, sale en «Registro».'),
         h('h2', {}, 'La voz'),
         h('label', { class: 'con-ancho' }, h('input', { type: 'checkbox', checked: est.cfg.voz, onchange: ev => cfg('voz', ev.target.checked) }), ' Leer en voz alta en la mesa'),
-        h('label', { class: 'con-ancho' }, 'Voz del Anciano ', elegir(VOCES, est.cfg.vozNarrador, v => cfg('vozNarrador', v))), h('label', { class: 'con-ancho' }, 'Ritmo ', elegir([['0.85', 'Pausado'], ['1', 'Normal'], ['1.15', 'Vivo']], est.cfg.ritmo, v => cfg('ritmo', +v))),
+        h('label', { class: 'con-ancho' }, 'Voz del Anciano ', elegir(VOCES, est.cfg.vozNarrador, v => cfg('vozNarrador', v))), h('label', { class: 'con-ancho' }, 'Ritmo ', elegir([['0.75', 'Lento'], ['0.85', 'Pausado'], ['1', 'Normal'], ['1.15', 'Vivo']], est.cfg.ritmo, v => cfg('ritmo', +v))),
         h('h2', {}, 'Gasto de esta partida'),
         h('p', {}, `${est.uso.turnos} respuestas del Anciano · ${est.uso.enviados.toLocaleString('es')} caracteres enviados · ${est.uso.recibidos.toLocaleString('es')} recibidos · ${est.uso.segundos} s de espera en total.`),
         h('p', { class: 'con-nota' }, 'Cuánto supone eso de tu plan lo dice la página de uso de tu cuenta de Claude; aquí solo se cuenta lo que se manda.'),

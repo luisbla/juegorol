@@ -52,6 +52,7 @@ assets/
   js/arranque.js       decide qué se abre: el mapa, o (dentro de Claude) el mapa con la mesa o la consola del director
   js/mesa.js           la mesa de juego: narrador, turnos, dados, combate, mazmorras por salas, guardado
   js/consola.js        la consola del director (sin mapa, pensada para el móvil)
+  js/anciano.js        el narrador a la vista: un busto de la misma hechura que la gente del mapa, asomado al panel de la mesa
   js/mesa-comun.js     lo que comparten mesa y consola: estado, dados, filtro de palabras vedadas
   js/anim.js, ruido.js utilidades
   css/app.css
@@ -152,6 +153,7 @@ En esta web el mapa es solo el mapa. Publicado como artefacto de Claude (misma p
 
 - **Una pantalla para todos.** El mapa y el panel de la mesa van en la tele o la tableta. Los jugadores dicen qué hacen (tecleado o dictado) y el narrador contesta por escrito y en voz alta.
 - **El mapa es el tablero.** El narrador no solo cuenta: mueve al grupo por las rutas, cambia la hora y el tiempo, entra y sale de los lugares, levanta las mazmorras sala a sala según se van viendo y enseña documentos. Cada cosa es una acción que la mesa ejecuta.
+- **El narrador se ve y se oye.** Asoma por detrás del panel: escucha apoyado en el cayado, se lleva la mano a la barba cuando piensa y gesticula cuando habla. La voz puede ser la de Claude (se le pide castellano de España) o la del propio equipo, que es la castellana que tenga instalada el navegador y admite tono grave.
 - **Dados a la vista.** El narrador nunca tira. Pide la tirada y sale en pantalla, o se teclea lo que haya salido en un dado de verdad. Las de los enemigos las tira la mesa.
 - **El archivo de máster** se carga en la mesa desde el equipo (Ajustes). Se queda en ese navegador y solo se le manda al narrador; en la pantalla no se enseña. Trae también las instrucciones del narrador y las palabras que no puede decir hasta que el director levante el veto, así que nada de eso está en este repositorio.
 - **La consola del director** es la misma dirección acabada en `#consola`, abierta en el móvil con la cuenta del dueño. Desde ahí se le habla al narrador sin que se vea en la pantalla de todos, se contestan sus consultas, se aprueba o se tumba lo que improvisa y se corrige el estado (día, puntos de golpe, relojes).

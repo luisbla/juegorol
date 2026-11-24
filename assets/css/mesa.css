@@ -105,6 +105,12 @@ body.consola > :not(#consola):not(script) { display: none !important; }
 .con-de { color: var(--tenue); font-size: 0.9rem; } .con-dado { color: #a9c7e8; font-size: 0.86rem; }
 .con-pj { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borde); } .con-pj .con-fila { grid-column: 1 / -1; }
 .con-reg { font-size: 0.82rem; color: var(--tenue); } .con-reg .aviso, .con-reg .fallo { color: #f0a58f; }
+/* el Anciano, asomado por detrás del panel: lienzo propio, fondo transparente y una penumbra detrás para que no se pierda contra el mapa */
+.mesa-anciano { position: absolute; left: 8px; bottom: calc(100% - 3px); width: 176px; height: 224px; pointer-events: none; background: radial-gradient(ellipse 62% 58% at 50% 80%, rgba(10, 12, 16, 0.8), rgba(10, 12, 16, 0) 72%); transition: filter 0.5s; }
+.mesa-anciano[data-gesto="habla"] { filter: drop-shadow(0 0 12px rgba(224, 184, 94, 0.4)); }
+.mesa-anciano[data-gesto="piensa"] { filter: drop-shadow(0 0 10px rgba(150, 180, 230, 0.3)); }
+@media (min-width: 1461px) and (min-height: 800px) { .mesa-anciano { width: 212px; height: 270px; } }
+@media (max-width: 760px), (max-height: 620px) { .mesa-anciano { width: 112px; height: 142px; } }
 /* en pantallas medianas (tableta, portátil) el panel se arrima a la derecha para no pisar los mandos de cámara; en las pequeñas, los mandos se quitan (se pellizca) */
 @media (min-width: 761px) and (max-width: 1460px) { .mesa-panel:not(.plegada) { left: auto; right: 12px; transform: none; width: min(880px, calc(100vw - 296px)); } }
 @media (max-width: 760px) { body.mesa .camara { display: none; } }
