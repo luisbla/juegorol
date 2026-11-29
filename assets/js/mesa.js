@@ -2,7 +2,7 @@
 // Solo se enciende cuando la página se abre como artefacto de Claude y quien mira carga su archivo de máster.
 // Ese archivo trae las instrucciones del narrador y lo que no puede decirse todavía; aquí no hay nada de eso: solo la mecánica.
 // La pantalla es la de todos: lo que se pinta aquí lo ven los jugadores. Lo reservado va a la consola del director (consola.js).
-import { crearAnciano } from './anciano.js';
+import { crearAnciano, crearRetrato } from './anciano.js';
 import { h, capacidades, documentos, CLAVE_LOCAL, CLAVE_MASTER, MODELOS, ESFUERZOS, VOCES, estadoInicial, completar, pjNuevo, crearFiltro, leerDados, tirar, hora12, recortar, limpiarEntrada, sinTildes } from './mesa-comun.js';
 import { fijarClima } from './clima.js';
 import { CLASES, ESPECIES, HEROES_BASE } from './comitiva.js';
@@ -401,8 +401,9 @@ export async function iniciarMesa() {
   function ponHablando(v) { hablando = !!v; bVoz.textContent = hablando ? 'Callar' : 'Voz'; }
   try { cap.tts?.onState?.(({ state }) => ponHablando(state === 'speaking')); } catch { /* sin voz */ }
   // el Anciano, a la vista: asomado detrás del panel. Habla mientras suena la voz (o mientras llega el texto), piensa mientras se espera la respuesta.
-  const anciano = crearAnciano({ estado: () => hablando || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado ? 'piensa' : 'reposo' });
-  if (anciano) panel.prepend(anciano.el);
+  const gestoAnciano = () => hablando || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado ? 'piensa' : 'reposo';
+  const ponerBusto = () => { const b = crearAnciano({ estado: gestoAnciano }); if (b) panel.prepend(b.el); };   // la reserva, si el retrato no carga
+  panel.prepend(crearRetrato({ estado: gestoAnciano, src: 'assets/img/anciano.png', alFallar: ponerBusto }).el);
   campo.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); enviar(!ev.shiftKey); } ev.stopPropagation(); });
   for (const t of ['keyup', 'keypress']) campo.addEventListener(t, ev => ev.stopPropagation());
   function lineaActual() { const t = limpiarEntrada(campo.value); if (!t) return null; const p = est.pjs.find(x => x.id === quien); return { quien: p ? nombrePj(p) : 'El grupo', pj: p?.id, texto: t }; }

@@ -1,4 +1,5 @@
-// anciano.js — el narrador, a la vista. Un busto de la misma hechura que la gente del mapa (figuras.js), asomado por
+// anciano.js — el narrador, a la vista. Por delante, un retrato pintado en un medallón (crearRetrato); de reserva, por si la
+// imagen no carga, un busto de la misma hechura que la gente del mapa (figuras.js), asomado por
 // detrás del panel de la mesa: quieto y apoyado en el cayado cuando escucha, cabizbajo cuando piensa y gesticulando
 // cuando habla. Tiene su propio lienzo pequeño, con fondo transparente, para no tocar el del mapa.
 import * as THREE from 'three';
@@ -64,4 +65,17 @@ export function crearAnciano({ estado }) {
   }
   requestAnimationFrame(cuadro);
   return { el: lienzo, parar() { vivo = false; try { render.dispose(); } catch { /* ya estaba */ } } };
+}
+
+// El retrato pintado: un medallón con el Anciano, en el mismo sitio. La imagen es fija; la vida se la da la hoja de estilos
+// según el gesto (respira, le tiembla la luz del candil, se enciende cuando habla y se apaga un poco cuando piensa).
+// alFallar: qué hacer si la imagen no llega (la mesa pone entonces el busto).
+export function crearRetrato({ estado, src, alFallar }) {
+  const caja = document.createElement('div'); caja.className = 'mesa-retrato'; caja.setAttribute('aria-hidden', 'true'); caja.dataset.gesto = 'reposo';
+  const reloj = setInterval(() => { const e = estado(); if (caja.dataset.gesto !== e) caja.dataset.gesto = e; }, 160);
+  const img = new Image(); img.alt = ''; img.decoding = 'async'; img.draggable = false;
+  img.onerror = () => { clearInterval(reloj); caja.remove(); alFallar?.(); };
+  const candil = document.createElement('i'); candil.className = 'candil';
+  caja.append(img, candil); img.src = src;
+  return { el: caja, parar() { clearInterval(reloj); } };
 }
