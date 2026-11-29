@@ -131,3 +131,5 @@ body.consola > :not(#consola):not(script) { display: none !important; }
 @media (min-width: 761px) and (max-width: 1460px) { .mesa-panel:not(.plegada) { left: auto; right: 12px; transform: none; width: min(880px, calc(100vw - 296px)); } }
 @media (max-width: 760px) { body.mesa .camara { display: none; } }
 body.en-claude #personajes { display: none; }   /* dentro de Claude no se sale de la página: las figuras se ven en la web pública */
+.mesa-ventana .nota.falta { color: #e8a25c; }
+.mesa-ventana input.id-voz { width: 230px; font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; }

@@ -15,10 +15,10 @@ export const h = (tag, attrs = {}, ...hijos) => {
 export async function capacidades() {
   const c = window.claude; if (typeof c?.use !== 'function') return null;
   const pedir = n => Promise.resolve().then(() => c.use(n)).catch(() => null);
-  const [sample, db, user, tts, dictation] = await Promise.all(['sample', 'db', 'user', 'tts', 'dictation'].map(pedir));
+  const [sample, db, user, tts, dictation, mcp] = await Promise.all(['sample', 'db', 'user', 'tts', 'dictation', 'mcp'].map(pedir));
   let uid = null, dueno = false;
   try { uid = (await user?.id()) ?? null; dueno = (await user?.isOwner()) ?? false; } catch { /* sin datos de quién mira */ }
-  return { sample, db, user, tts, dictation, uid, dueno };
+  return { sample, db, user, tts, dictation, mcp, uid, dueno };
 }
 
 // Todo lo de la partida se guarda en el rincón privado del director (data/users/<id>/…): lo leen su mesa y su consola, y nadie más.
@@ -39,8 +39,8 @@ export const estadoInicial = () => ({
   pjs: [], mapa: null, salas: {}, pistas: [], pnj: {}, relojes: {}, fichas: [], combate: null,
   notas: [], improvisado: [], resumenes: [], consultas: [], turnos: [], registro: [], dados: [],
   director: { fijas: [], sueltas: [] }, ordenVisto: 0, seguridad: { lineas: '', velos: '' },
-  cfg: { modelo: 'claude-fable-5-2', esfuerzo: '', voz: true, motor: 'auto', vozV2: true, vozNarrador: 'buttery', vozEquipo: '', tono: 0.7, ritmo: 0.85 },
-  uso: { turnos: 0, enviados: 0, recibidos: 0, segundos: 0 },
+  cfg: { modelo: 'claude-fable-5-2', esfuerzo: '', voz: true, motor: 'auto', vozV2: true, vozNarrador: 'buttery', vozEquipo: '', tono: 0.7, ritmo: 0.85, eleven: { vozId: 'PRfCKe8kdrG3nuXOAnoH', modelo: 'eleven_v3' } },
+  uso: { turnos: 0, enviados: 0, recibidos: 0, segundos: 0, voz: 0 },
 });
 export function completar(e) {
   const b = estadoInicial(), r = { ...b, ...(e || {}) };

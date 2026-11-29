@@ -315,21 +315,60 @@ export async function iniciarMesa() {
   leerVoces(); try { sintesis?.addEventListener?.('voiceschanged', () => { const antes = vocesEquipo.length; leerVoces(); if (vocesEquipo.length !== antes) pintar(); }); } catch { /* sin aviso: valen las que hubiera */ }
   const hayNatural = () => vocesEquipo.some(v => esNatural(v) && /^es[-_]ES/i.test(v.lang));
   // «auto» (lo de fábrica): la voz natural del navegador si existe; si no, la de Claude; si tampoco, la que haya en el equipo
-  const motor = () => { const q = est.cfg.motor, claude = !!cap.tts && !claudeSinVoz, equipo = vocesEquipo.length > 0;
+  const motorGratis = () => { const q = est.cfg.motor, claude = !!cap.tts && !claudeSinVoz, equipo = vocesEquipo.length > 0;
     if (q === 'equipo' && equipo) return 'equipo'; if (q === 'claude' && claude) return 'claude';
     return hayNatural() ? 'equipo' : claude ? 'claude' : equipo ? 'equipo' : null; };
+  // Tercer motor, de pago: ElevenLabs, a través de su servidor MCP local. Solo existe con la mesa abierta en la app de escritorio de
+  // Claude y para el dueño del artefacto. El servidor devuelve el audio dentro de la respuesta (su modo «resources») y aquí se
+  // reproduce desde memoria. Si falla, la mesa lo dice en Ajustes y sigue con la voz gratuita; no insiste sola.
+  const SERVIDOR_VOZ = 'host:ElevenLabs', SILENCIO = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+  const altavoz = new Audio(), audios = new Map(); let elevenFallos = 0, elevenAviso = '', elevenEnCurso = false;
+  altavoz.onplaying = () => ponHablando(true); altavoz.onended = altavoz.onpause = altavoz.onerror = () => ponHablando(false);
+  const elevenLista = () => est.cfg.motor === 'eleven' && !!cap.mcp && !!est.cfg.eleven?.vozId && elevenFallos < 2;
+  const motor = () => (elevenLista() ? 'eleven' : motorGratis());
+  const vozElegida = () => (est.cfg.motor === 'eleven' && cap.mcp ? 'eleven' : motor());
+  const explicar = e => ({
+    server_not_connected: 'No encuentro el servidor de ElevenLabs. Solo funciona con la mesa abierta en la app de escritorio de Claude y con el servidor «ElevenLabs» configurado y en marcha.',
+    not_in_manifest: 'La mesa no tiene permiso para usar el servidor de ElevenLabs (se pidió y no se dio).', approval_required: 'Falta tu permiso para que la mesa use el servidor de ElevenLabs.', not_granted: 'Esta vista no deja a la mesa usar servidores locales.',
+    capability_disabled: 'Esta vista no deja a la mesa usar servidores locales.', cancelled: 'La llamada a ElevenLabs se canceló.', sin_audio: 'El servidor contestó, pero sin audio. Revisa que tenga ELEVENLABS_MCP_OUTPUT_MODE=resources. ' + (e?.message || ''),
+    tool_error: 'ElevenLabs contestó con un error: ' + String(e?.message || '').slice(0, 260) })[e?.code] || `No se pudo pedir la voz (${e?.code || e?.name || 'fallo desconocido'}).`;
+  async function audioEleven(texto) {
+    const c = est.cfg.eleven, t = texto.slice(0, 4800), clave = `${c.vozId}|${c.modelo}|${t}`; let url = audios.get(clave); if (url) return url;   // repetir no vuelve a gastar
+    const r = await cap.mcp.callTool(SERVIDOR_VOZ, 'text_to_speech', { text: t, voice_id: c.vozId, model_id: c.modelo, language: 'es', output_format: 'mp3_44100_64' }, { cache: false });
+    const trozos = r?.content || [], b = trozos.find(x => x?.type === 'resource' && x.resource?.blob) || trozos.find(x => x?.type === 'audio' && x.data), b64 = b?.resource?.blob || b?.data;
+    if (!b64) throw { code: 'sin_audio', message: String(trozos.find(x => x?.type === 'text')?.text || '').slice(0, 200) };
+    const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    url = URL.createObjectURL(new Blob([bytes], { type: b.resource?.mimeType || b.mimeType || 'audio/mpeg' }));
+    audios.set(clave, url); if (audios.size > 6) { const [vieja, u] = audios.entries().next().value; audios.delete(vieja); try { URL.revokeObjectURL(u); } catch { /* ya no estaba */ } }
+    est.uso.voz = (est.uso.voz || 0) + t.length; guardar();
+    return url;
+  }
   const nombreVoz = v => v.name.replace(/^(Microsoft|Google)\s+/, '').replace(/\s+Online \(Natural\)/i, ' · natural').replace(/\s+-\s+Spanish \(Spain\)/i, '') + ` (${v.lang})`;
   const sinVoz = () => !motor();
   const cuenta = nombre => { let n = 0; for (const c of nombre) n = (n * 31 + c.codePointAt(0)) >>> 0; return n; };
   const vozDe = nombre => { const otras = VOCES.filter(v => v !== est.cfg.vozNarrador); return otras[cuenta(nombre) % otras.length]; };
-  const callar = () => { tanda++; try { cap.tts?.stop?.(); } catch { /* sin voz de Claude */ } try { sintesis?.cancel(); } catch { /* sin voz del equipo */ } hablaHasta = 0; if (motor() === 'equipo') ponHablando(false); };
+  const callar = () => { tanda++; try { cap.tts?.stop?.(); } catch { /* sin voz de Claude */ } try { sintesis?.cancel(); } catch { /* sin voz del equipo */ } try { altavoz.pause(); } catch { /* nada sonando */ } hablaHasta = 0; if (motor() !== 'claude') ponHablando(false); };
   // en tabletas y móviles la voz del equipo solo arranca si ya sonó una vez dentro de un toque: se le da ese toque al enviar
-  const soltarVoz = () => { if (vozSuelta || motor() !== 'equipo') return; vozSuelta = true; try { sintesis.speak(new SpeechSynthesisUtterance(' ')); } catch { /* ya hablará cuando pueda */ } };
-  async function hablar(texto) {
+  const soltarVoz = () => { const m = motor(); if (vozSuelta || (m !== 'equipo' && m !== 'eleven')) return; vozSuelta = true;
+    try { if (m === 'equipo') sintesis.speak(new SpeechSynthesisUtterance(' ')); else { altavoz.src = SILENCIO; altavoz.play().catch(() => {}); } } catch { /* ya hablará cuando pueda */ } };
+  async function hablar(texto, con) {
     ultimoRelato = texto; if (!texto) return;
-    const m = est.cfg.voz ? motor() : null;
+    const m = con || (est.cfg.voz ? motor() : null);
     if (!m) { hablaHasta = performance.now() + Math.min(14000, 1500 + texto.length * 45); return; }   // sin voz, el Anciano gesticula lo que se tarda en leerlo
     const partes = texto.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const q = /^(\p{Lu}[\p{L}'’ .-]{1,38}):\s+\S/u.exec(l); return { texto: l.slice(0, 1900), pnj: q ? q[1] : null }; });
+    if (m === 'eleven') {
+      const mia = ++tanda; try { altavoz.pause(); } catch { /* nada sonando */ } elevenEnCurso = true;
+      try {
+        const url = await audioEleven(texto); elevenFallos = 0; elevenAviso = ''; if (mia !== tanda) return;   // mientras llegaba, se mandó callar o hay otro relato
+        altavoz.src = url; altavoz.playbackRate = Math.min(1.2, Math.max(0.75, est.cfg.ritmo || 1)); await altavoz.play();
+      } catch (e) {
+        if (mia !== tanda) return;
+        if (e?.name === 'NotAllowedError') { elevenAviso = 'El audio llegó, pero el navegador no lo ha dejado sonar solo: pulsa «Voz».'; return; }
+        elevenFallos = ['server_not_connected', 'not_in_manifest', 'approval_required', 'not_granted', 'capability_disabled'].includes(e?.code) ? 9 : elevenFallos + 1; elevenAviso = explicar(e);
+        anotarRegistro('voz', elevenAviso); const reserva = motorGratis(); if (reserva) return hablar(texto, reserva);
+      } finally { elevenEnCurso = false; }
+      return;
+    }
     if (m === 'claude') {
       try { await cap.tts.speak(partes.map(x => ({ text: x.texto, voice: x.pnj ? vozDe(x.pnj) : est.cfg.vozNarrador, rate: est.cfg.ritmo, language: 'es-ES' })), { language: 'es-ES', rate: est.cfg.ritmo }); }
       catch (e) { if (e?.code === 'not_granted' || e?.code === 'capability_disabled') { claudeSinVoz = true; pintar(); } }
@@ -401,7 +440,7 @@ export async function iniciarMesa() {
   function ponHablando(v) { hablando = !!v; bVoz.textContent = hablando ? 'Callar' : 'Voz'; }
   try { cap.tts?.onState?.(({ state }) => ponHablando(state === 'speaking')); } catch { /* sin voz */ }
   // el Anciano, a la vista: asomado detrás del panel. Habla mientras suena la voz (o mientras llega el texto), piensa mientras se espera la respuesta.
-  const gestoAnciano = () => hablando || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado ? 'piensa' : 'reposo';
+  const gestoAnciano = () => hablando || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado || elevenEnCurso ? 'piensa' : 'reposo';
   const ponerBusto = () => { const b = crearAnciano({ estado: gestoAnciano }); if (b) panel.prepend(b.el); };   // la reserva, si el retrato no carga
   panel.prepend(crearRetrato({ estado: gestoAnciano, src: 'assets/img/anciano.png', alFallar: ponerBusto }).el);
   campo.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); enviar(!ev.shiftKey); } ev.stopPropagation(); });
@@ -524,18 +563,23 @@ export async function iniciarMesa() {
             : h('div', { class: 'mesa-fila' }, h('button', { type: 'button', class: 'mesa-b', onclick: () => { if (!seguro) { seguro = true; pinta(); return; } const cfg = est.cfg, pjs = est.pjs.map(p => ({ ...p, cond: [], cosas: [], callado: 0 })), visto = est.ordenVisto; est = estadoInicial(); est.cfg = cfg; est.pjs = pjs; est.ordenVisto = visto; mapa.partida.fijar({ dia: 1, grupo: null, visitados: {}, diario: [], descubiertos: [] }); cola = []; guardar(); v.quitar(); } }, seguro ? 'Sí, borrar la partida y empezar de cero' : 'Empezar de cero…'), seguro ? h('button', { type: 'button', class: 'mesa-b', onclick: () => { seguro = false; pinta(); } }, 'No') : null),
           !est.empezada ? h('p', { class: 'nota falta', role: 'status' }, 'Para empezar hace falta el archivo de máster, situar al grupo y dar nombre al menos a un personaje.') : null),
         h('section', {}, h('h3', {}, 'Voz y narrador'),
-          sinVoz() ? h('div', { class: 'mesa-fila' }, h('span', {}, 'Este navegador no tiene voz: el texto sale en pantalla.'))
+          sinVoz() && !cap.mcp ? h('div', { class: 'mesa-fila' }, h('span', {}, 'Este navegador no tiene voz: el texto sale en pantalla.'))
             : h('div', { class: 'mesa-fila' }, h('label', {}, h('input', { type: 'checkbox', checked: est.cfg.voz, onchange: ev => { est.cfg.voz = ev.target.checked; if (!est.cfg.voz) callar(); guardar(); } }), ' Leer en voz alta'),
-              h('label', {}, 'Qué voz ', elegir([...(cap.tts && !claudeSinVoz ? [['claude', 'La de Claude']] : []), ...(vocesEquipo.length ? [['equipo', 'La de este equipo']] : [])], motor(), x => { callar(); est.cfg.motor = x; guardar(); pinta(); })),
-              ...(motor() === 'claude' ? [h('label', {}, 'Timbre ', elegir(VOCES, est.cfg.vozNarrador, x => { est.cfg.vozNarrador = x; guardar(); }))]
+              h('label', {}, 'Qué voz ', elegir([...(cap.tts && !claudeSinVoz ? [['claude', 'La de Claude']] : []), ...(vocesEquipo.length ? [['equipo', 'La de este equipo']] : []), ...(cap.mcp ? [['eleven', 'ElevenLabs (de pago)']] : [])], vozElegida(), x => { callar(); est.cfg.motor = x; elevenFallos = 0; elevenAviso = ''; guardar(); pinta(); })),
+              ...(vozElegida() === 'eleven' ? [h('label', {}, 'Id de la voz ', h('input', { type: 'text', class: 'id-voz', value: est.cfg.eleven.vozId, spellcheck: false, onchange: ev => { est.cfg.eleven.vozId = ev.target.value.trim().replace(/[^A-Za-z0-9]/g, '').slice(0, 40); guardar(); } })),
+                  h('label', {}, 'Modelo ', elegir([['eleven_v3', 'v3 (la más expresiva, tarda)'], ['eleven_multilingual_v2', 'Multilingual v2'], ['eleven_flash_v2_5', 'Flash v2.5 (la más rápida)']], est.cfg.eleven.modelo, x => { est.cfg.eleven.modelo = x; guardar(); }))]
+                : vozElegida() === 'claude' ? [h('label', {}, 'Timbre ', elegir(VOCES, est.cfg.vozNarrador, x => { est.cfg.vozNarrador = x; guardar(); }))]
                 : [h('label', {}, 'Voz ', elegir(vocesEquipo.map(v => [v.name, nombreVoz(v)]), (vocesEquipo.find(v => v.name === est.cfg.vozEquipo) || vocesEquipo[0])?.name, x => { est.cfg.vozEquipo = x; guardar(); })),
                   h('label', {}, 'Tono ', elegir([['0.55', 'Muy grave'], ['0.7', 'Grave'], ['0.85', 'Algo grave'], ['1', 'El suyo']], String(est.cfg.tono), x => { est.cfg.tono = +x; guardar(); }))]),
               h('label', {}, 'Ritmo ', elegir([['0.75', 'Lento'], ['0.85', 'Pausado'], ['1', 'Normal'], ['1.15', 'Vivo']], String(est.cfg.ritmo), x => { est.cfg.ritmo = +x; guardar(); })),
-              h('button', { type: 'button', class: 'mesa-b', onclick: () => hablar('Yo ya estaba aquí cuando estas tierras no tenían nombre. Y aquí sigo, que es lo raro.\nBrunilda: Pues aquí se paga antes de beber, abuelo.') }, 'Probar')),
-          sinVoz() ? null : h('p', { class: 'nota' }, motor() === 'claude'
+              h('button', { type: 'button', class: 'mesa-b', onclick: async () => { if (vozElegida() === 'eleven') { elevenFallos = 0; elevenAviso = ''; vozSuelta = false; soltarVoz(); await hablar('Yo ya estaba aquí cuando estas tierras no tenían nombre.'); pinta(); } else hablar('Yo ya estaba aquí cuando estas tierras no tenían nombre. Y aquí sigo, que es lo raro.\nBrunilda: Pues aquí se paga antes de beber, abuelo.'); } }, 'Probar')),
+          sinVoz() && !cap.mcp ? null : h('p', { class: 'nota' }, vozElegida() === 'eleven'
+            ? `ElevenLabs va por su servidor local: solo suena con la mesa abierta en la app de escritorio de Claude, con el servidor «ElevenLabs» en marcha y un plan de pago. Cada carácter leído gasta crédito de tu cuenta («Probar» también). En esta partida se han pedido ${(est.uso.voz || 0).toLocaleString('es')} caracteres de voz.`
+            : motor() === 'claude'
             ? 'La voz de Claude: se le pide castellano de España, pero el acento lo decide ella y no se le puede bajar el tono.' + (hayNatural() ? '' : /\bEdg\//.test(navigator.userAgent) ? ' Este Edge no enseña voces naturales en castellano: hacen falta conexión y que la organización no las tenga cortadas.' : ' En Microsoft Edge hay voces naturales en castellano (Álvaro, Elvira): abre ahí este artefacto y la mesa las coge sola.')
             : hayNatural() ? 'Voces naturales del navegador: castellano de España, necesitan conexión. El Anciano habla con la elegida y los demás personajes con las otras.'
               : vocesEquipo.some(v => /^es[-_]ES/i.test(v.lang)) ? 'La voz de este equipo es la que traiga el navegador: suena más a máquina, pero es castellana y se le puede poner grave.' : 'Este equipo no tiene ninguna voz de España instalada: estas son las españolas que hay.'),
+          vozElegida() === 'eleven' && elevenAviso ? h('p', { class: 'nota falta' }, elevenAviso + (motorGratis() ? ' Mientras tanto se usa la voz gratuita.' : '')) : null,
           h('div', { class: 'mesa-fila' }, h('label', {}, 'Modelo ', elegir(MODELOS, est.cfg.modelo, x => { est.cfg.modelo = x; guardar(); })), h('label', {}, 'Cuánto piensa ', elegir(ESFUERZOS, est.cfg.esfuerzo, x => { est.cfg.esfuerzo = x; guardar(); }))),
           h('p', { class: 'nota' }, `En esta partida: ${est.uso.turnos} respuestas del Anciano, ${est.uso.enviados.toLocaleString('es')} caracteres enviados y ${est.uso.recibidos.toLocaleString('es')} recibidos.`)),
         h('section', {}, h('h3', {}, 'La consola del director'), h('p', {}, cap.dueno ? 'Abre este mismo artefacto en el móvil, con tu cuenta, y añade #consola al final de la dirección. Desde ahí le hablas al Anciano sin que se vea en esta pantalla.' : 'La consola solo la puede abrir el dueño de esta página.'), docs ? null : h('p', { class: 'fallo' }, 'Esta vista no tiene dónde guardar la partida en la nube: la consola no podrá conectarse.')));
@@ -558,5 +602,5 @@ export async function iniciarMesa() {
   // al recargar con el grupo dentro de un lugar se vuelve a entrar, pero después de la portada (el clic de «Entrar» es el que da permiso al sonido)
   const sinPortada = () => new Promise(r => { const mira = () => document.body.classList.contains('portada-activa') ? setTimeout(mira, 400) : r(); mira(); });
   if (est.empezada && est.dentro && grupoEn() === est.dentro) setTimeout(async () => { try { await sinPortada(); await mapa.entrar(est.dentro); if (est.salas[est.dentro]?.length && master) await verPlanta(est.dentro, est.salas[est.dentro].at(-1)); } catch { /* se queda en el mapa */ } }, 1500);
-  window.mesa = { get estado() { return est; }, turno, guardar, get ocupado() { return ocupado; } };   // para pruebas y para trastear desde la consola del navegador
+  window.mesa = { get estado() { return est; }, turno, guardar, get ocupado() { return ocupado; }, voz: () => ({ motor: motor(), enCurso: elevenEnCurso, aviso: elevenAviso, fallos: elevenFallos, pausado: altavoz.paused, listo: altavoz.readyState, error: altavoz.error?.code ?? null }) };   // para pruebas y para trastear desde la consola del navegador
 }
