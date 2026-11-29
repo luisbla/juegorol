@@ -68,7 +68,7 @@ export async function iniciarMesa() {
     let nube = null;
     if (docs) try { const s = await Promise.race([docs.partida.get(), new Promise(si => setTimeout(() => si(null), 8000))]); if (s?.exists) nube = s.data(); } catch { /* sin nube: vale lo de aquí */ }
     const aqui = local.leer(CLAVE_LOCAL), mejor = [nube, aqui].filter(Boolean).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
-    if (mejor) est = completar(JSON.parse(JSON.stringify(mejor)));
+    if (mejor) { const deAntes = !mejor.cfg?.vozV2; est = completar(JSON.parse(JSON.stringify(mejor))); if (deAntes) { est.cfg.motor = 'auto'; est.cfg.vozEquipo = ''; } }   // una vez, a las partidas de antes: la voz pasa a elegirse sola (natural del navegador si la hay)
     const m = local.leer(CLAVE_MASTER) || local.leer('alden-master'); if (m?.lugares) ponerMaster(m);
     if (est.mapa) mapa.partida.fijar(est.mapa);
     if (!est.pjs.length) est.pjs = (mapa.partida.estado.heroes?.length ? mapa.partida.estado.heroes : HEROES_BASE).slice(0, 5).map(([c, e], i) => pjNuevo(i, c, e));
@@ -307,10 +307,18 @@ export async function iniciarMesa() {
   // La del equipo (la que traiga el navegador) suena más a máquina, pero es la castellana que haya instalada y se le puede poner grave.
   const sintesis = (() => { try { return window.speechSynthesis ?? null; } catch { return null; } })();
   let vocesEquipo = [], claudeSinVoz = !cap.tts, ultimoRelato = '', tanda = 0, hablaHasta = 0, vozSuelta = false;
-  // del equipo solo se ofrecen las voces de España; si no tiene ninguna, las españolas que haya (con su país a la vista)
-  const leerVoces = () => { try { const es = (sintesis?.getVoices() || []).filter(v => /^es([-_]|$)/i.test(v.lang)).sort((a, b) => a.name.localeCompare(b.name)), deAqui = es.filter(v => /^es[-_]ES/i.test(v.lang)); vocesEquipo = deAqui.length ? deAqui : es; } catch { vocesEquipo = []; } };
-  leerVoces(); try { sintesis?.addEventListener?.('voiceschanged', leerVoces); } catch { /* sin aviso: valen las que hubiera */ }
-  const motor = () => est.cfg.motor === 'equipo' && vocesEquipo.length ? 'equipo' : cap.tts && !claudeSinVoz ? 'claude' : vocesEquipo.length ? 'equipo' : null;
+  // Del equipo solo se ofrecen las voces de España; si no tiene ninguna, las españolas que haya (con su país a la vista).
+  // Delante van las «naturales» (las que Edge trae de la nube, con «Online (Natural)» en el nombre), y la primera, la de hombre.
+  const esNatural = v => /natural/i.test(v.name);
+  const orden = v => (/[aá]lvaro/i.test(v.name) ? 0 : esNatural(v) ? 1 : /online/i.test(v.name) ? 2 : 3);
+  const leerVoces = () => { try { const es = (sintesis?.getVoices() || []).filter(v => /^es([-_]|$)/i.test(v.lang)).sort((a, b) => orden(a) - orden(b) || a.name.localeCompare(b.name)), deAqui = es.filter(v => /^es[-_]ES/i.test(v.lang)); vocesEquipo = deAqui.length ? deAqui : es; } catch { vocesEquipo = []; } };
+  leerVoces(); try { sintesis?.addEventListener?.('voiceschanged', () => { const antes = vocesEquipo.length; leerVoces(); if (vocesEquipo.length !== antes) pintar(); }); } catch { /* sin aviso: valen las que hubiera */ }
+  const hayNatural = () => vocesEquipo.some(v => esNatural(v) && /^es[-_]ES/i.test(v.lang));
+  // «auto» (lo de fábrica): la voz natural del navegador si existe; si no, la de Claude; si tampoco, la que haya en el equipo
+  const motor = () => { const q = est.cfg.motor, claude = !!cap.tts && !claudeSinVoz, equipo = vocesEquipo.length > 0;
+    if (q === 'equipo' && equipo) return 'equipo'; if (q === 'claude' && claude) return 'claude';
+    return hayNatural() ? 'equipo' : claude ? 'claude' : equipo ? 'equipo' : null; };
+  const nombreVoz = v => v.name.replace(/^(Microsoft|Google)\s+/, '').replace(/\s+Online \(Natural\)/i, ' · natural').replace(/\s+-\s+Spanish \(Spain\)/i, '') + ` (${v.lang})`;
   const sinVoz = () => !motor();
   const cuenta = nombre => { let n = 0; for (const c of nombre) n = (n * 31 + c.codePointAt(0)) >>> 0; return n; };
   const vozDe = nombre => { const otras = VOCES.filter(v => v !== est.cfg.vozNarrador); return otras[cuenta(nombre) % otras.length]; };
@@ -328,10 +336,11 @@ export async function iniciarMesa() {
       return;
     }
     try {
-      sintesis.cancel(); const mia = ++tanda, voz = vocesEquipo.find(v => v.name === est.cfg.vozEquipo) || vocesEquipo[0]; let quedan = partes.length;
+      sintesis.cancel(); const mia = ++tanda, voz = vocesEquipo.find(v => v.name === est.cfg.vozEquipo) || vocesEquipo[0], otras = vocesEquipo.filter(v => v !== voz && esNatural(v) === esNatural(voz)); let quedan = partes.length;
       for (const x of partes) {
         const u = new SpeechSynthesisUtterance(x.texto); u.voice = voz; u.lang = voz.lang; u.rate = est.cfg.ritmo;
-        u.pitch = x.pnj ? Math.min(1.6, 1 + (cuenta(x.pnj) % 4) * 0.15) : est.cfg.tono;   // el Anciano, grave; cada PNJ, en su altura
+        // el Anciano, grave. Cada PNJ, con otra voz de la misma clase si el equipo tiene más de una; si no, la misma en otra altura
+        if (x.pnj && otras.length) { const o = otras[cuenta(x.pnj) % otras.length]; u.voice = o; u.lang = o.lang; u.pitch = 1; } else u.pitch = x.pnj ? Math.min(1.6, 1 + (cuenta(x.pnj) % 4) * 0.15) : est.cfg.tono;
         u.onstart = () => { if (mia === tanda) ponHablando(true); }; u.onend = u.onerror = () => { if (mia === tanda && --quedan <= 0) ponHablando(false); };
         sintesis.speak(u);
       }
@@ -518,11 +527,14 @@ export async function iniciarMesa() {
             : h('div', { class: 'mesa-fila' }, h('label', {}, h('input', { type: 'checkbox', checked: est.cfg.voz, onchange: ev => { est.cfg.voz = ev.target.checked; if (!est.cfg.voz) callar(); guardar(); } }), ' Leer en voz alta'),
               h('label', {}, 'Qué voz ', elegir([...(cap.tts && !claudeSinVoz ? [['claude', 'La de Claude']] : []), ...(vocesEquipo.length ? [['equipo', 'La de este equipo']] : [])], motor(), x => { callar(); est.cfg.motor = x; guardar(); pinta(); })),
               ...(motor() === 'claude' ? [h('label', {}, 'Timbre ', elegir(VOCES, est.cfg.vozNarrador, x => { est.cfg.vozNarrador = x; guardar(); }))]
-                : [h('label', {}, 'Voz ', elegir(vocesEquipo.map(v => [v.name, `${v.name.replace(/^(Microsoft|Google)\s+/, '')} (${v.lang})`]), (vocesEquipo.find(v => v.name === est.cfg.vozEquipo) || vocesEquipo[0])?.name, x => { est.cfg.vozEquipo = x; guardar(); })),
+                : [h('label', {}, 'Voz ', elegir(vocesEquipo.map(v => [v.name, nombreVoz(v)]), (vocesEquipo.find(v => v.name === est.cfg.vozEquipo) || vocesEquipo[0])?.name, x => { est.cfg.vozEquipo = x; guardar(); })),
                   h('label', {}, 'Tono ', elegir([['0.55', 'Muy grave'], ['0.7', 'Grave'], ['0.85', 'Algo grave'], ['1', 'El suyo']], String(est.cfg.tono), x => { est.cfg.tono = +x; guardar(); }))]),
               h('label', {}, 'Ritmo ', elegir([['0.75', 'Lento'], ['0.85', 'Pausado'], ['1', 'Normal'], ['1.15', 'Vivo']], String(est.cfg.ritmo), x => { est.cfg.ritmo = +x; guardar(); })),
               h('button', { type: 'button', class: 'mesa-b', onclick: () => hablar('Yo ya estaba aquí cuando estas tierras no tenían nombre. Y aquí sigo, que es lo raro.\nBrunilda: Pues aquí se paga antes de beber, abuelo.') }, 'Probar')),
-          sinVoz() ? null : h('p', { class: 'nota' }, motor() === 'claude' ? 'La voz de Claude es la más natural. Se le pide castellano de España, pero el acento lo decide ella y no se le puede bajar el tono: si no convence, prueba la de este equipo.' : vocesEquipo.some(v => /^es[-_]ES/i.test(v.lang)) ? 'La voz de este equipo es la que traiga el navegador: suena más a máquina, pero es castellana y se le puede poner grave.' : 'Este equipo no tiene ninguna voz de España instalada: estas son las españolas que hay.'),
+          sinVoz() ? null : h('p', { class: 'nota' }, motor() === 'claude'
+            ? 'La voz de Claude: se le pide castellano de España, pero el acento lo decide ella y no se le puede bajar el tono.' + (hayNatural() ? '' : /\bEdg\//.test(navigator.userAgent) ? ' Este Edge no enseña voces naturales en castellano: hacen falta conexión y que la organización no las tenga cortadas.' : ' En Microsoft Edge hay voces naturales en castellano (Álvaro, Elvira): abre ahí este artefacto y la mesa las coge sola.')
+            : hayNatural() ? 'Voces naturales del navegador: castellano de España, necesitan conexión. El Anciano habla con la elegida y los demás personajes con las otras.'
+              : vocesEquipo.some(v => /^es[-_]ES/i.test(v.lang)) ? 'La voz de este equipo es la que traiga el navegador: suena más a máquina, pero es castellana y se le puede poner grave.' : 'Este equipo no tiene ninguna voz de España instalada: estas son las españolas que hay.'),
           h('div', { class: 'mesa-fila' }, h('label', {}, 'Modelo ', elegir(MODELOS, est.cfg.modelo, x => { est.cfg.modelo = x; guardar(); })), h('label', {}, 'Cuánto piensa ', elegir(ESFUERZOS, est.cfg.esfuerzo, x => { est.cfg.esfuerzo = x; guardar(); }))),
           h('p', { class: 'nota' }, `En esta partida: ${est.uso.turnos} respuestas del Anciano, ${est.uso.enviados.toLocaleString('es')} caracteres enviados y ${est.uso.recibidos.toLocaleString('es')} recibidos.`)),
         h('section', {}, h('h3', {}, 'La consola del director'), h('p', {}, cap.dueno ? 'Abre este mismo artefacto en el móvil, con tu cuenta, y añade #consola al final de la dirección. Desde ahí le hablas al Anciano sin que se vea en esta pantalla.' : 'La consola solo la puede abrir el dueño de esta página.'), docs ? null : h('p', { class: 'fallo' }, 'Esta vista no tiene dónde guardar la partida en la nube: la consola no podrá conectarse.')));

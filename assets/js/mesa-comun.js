@@ -39,7 +39,7 @@ export const estadoInicial = () => ({
   pjs: [], mapa: null, salas: {}, pistas: [], pnj: {}, relojes: {}, fichas: [], combate: null,
   notas: [], improvisado: [], resumenes: [], consultas: [], turnos: [], registro: [], dados: [],
   director: { fijas: [], sueltas: [] }, ordenVisto: 0, seguridad: { lineas: '', velos: '' },
-  cfg: { modelo: 'claude-fable-5-2', esfuerzo: '', voz: true, motor: 'claude', vozNarrador: 'buttery', vozEquipo: '', tono: 0.7, ritmo: 0.85 },
+  cfg: { modelo: 'claude-fable-5-2', esfuerzo: '', voz: true, motor: 'auto', vozV2: true, vozNarrador: 'buttery', vozEquipo: '', tono: 0.7, ritmo: 0.85 },
   uso: { turnos: 0, enviados: 0, recibidos: 0, segundos: 0 },
 });
 export function completar(e) {
