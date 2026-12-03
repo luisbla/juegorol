@@ -1,3 +1,5 @@
 alden-master*.json
 master/
 .DS_Store
+assets/voz/*.mp3
+assets/voz/indice.json

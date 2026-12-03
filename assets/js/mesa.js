@@ -257,7 +257,8 @@ export async function iniciarMesa() {
     await leerOrdenes();
     for (const p of est.pjs) p.callado = lineas.some(l => l.pj === p.id) ? 0 : p.callado + (lineas.some(l => l.pj) ? 1 : 0);
     const entrada = montarEntrada(lineas), t0 = performance.now(); let tPrimero = 0;
-    ctl = new AbortController(); parcial = ''; pensando = 0; ultimoFallo = ''; clearInterval(relojPensar); relojPensar = setInterval(() => { pensando++; pintarPensando(); }, 1000); pintar();
+    const tocaEspera = vueltasSinEspera >= 1; vueltasSinEspera++;   // como mucho, una vuelta sí y otra no
+    ctl = new AbortController(); parcial = ''; pensando = 0; ultimoFallo = ''; clearInterval(relojPensar); relojPensar = setInterval(() => { pensando++; if (tocaEspera && pensando === 2 && !parcial && !frase) { vueltasSinEspera = 0; decir('espera'); } pintarPensando(); }, 1000); pintar();
     let r;
     try {
       const opts = { cache: false, signal: ctl.signal, modelTier: 'default', onText: ({ text }) => { if (!tPrimero) tPrimero = performance.now(); parcial = cortarParcial(text); pintarParcial(); } };
@@ -324,6 +325,26 @@ export async function iniciarMesa() {
   const SERVIDOR_VOZ = 'host:ElevenLabs', SILENCIO = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
   const altavoz = new Audio(), audios = new Map(); let elevenFallos = 0, elevenAviso = '', elevenEnCurso = false;
   altavoz.onplaying = () => ponHablando(true); altavoz.onended = altavoz.onpause = altavoz.onerror = () => ponHablando(false);
+  // Frases grabadas: unas pocas líneas del Anciano con voz de verdad (assets/voz/<nombre>.mp3) para momentos fijos. Son archivos de la
+  // propia página: no piden nada a nadie ni gastan. Cuáles hay lo dice assets/voz/indice.json (una lista de nombres); el momento que
+  // no tenga grabación se queda callado. No se pisan entre ellas, y la narración espera a que acabe la que esté sonando.
+  const FRASES = { apertura: ['apertura'], reanudar: ['reanudar'], espera: ['espera1', 'espera2', 'espera3'], critico: ['critico'], pifia: ['pifia'], despedida: ['despedida'] };
+  const MOMENTOS = { apertura: 'al empezar la partida', reanudar: 'al retomarla', espera: 'mientras el Anciano piensa', critico: 'con un 20 natural', pifia: 'con un 1 natural', despedida: 'al cerrar la sesión' };
+  const grabada = new Audio(), grabadas = new Set(), sinArchivo = new Set(), ultimaDe = {}, dichas = [];
+  const indiceListo = fetch('assets/voz/indice.json').then(r => (r.ok ? r.json() : [])).then(l => { for (const n of Array.isArray(l) ? l : []) grabadas.add(String(n)); }).catch(() => { /* sin grabaciones */ });
+  const conGrabacion = () => Object.keys(FRASES).filter(k => FRASES[k].some(n => grabadas.has(n))); let frase = '', finFrase = Promise.resolve(), soltarFrase = null, ultimaGrabada = '', nFrase = 0, grabadaSuelta = false, vueltasSinEspera = 1;
+  const acabarFrase = como => { if (!frase) return; frase = ''; const s = soltarFrase, d = dichas.at(-1); soltarFrase = null; if (d && !d.fin) d.fin = como || 'entera'; pintaVoz(); s?.(); };
+  grabada.onended = () => acabarFrase(); grabada.onpause = () => { if (grabada.paused) acabarFrase(grabada.ended ? '' : 'cortada'); }; grabada.onerror = () => { if (frase) { sinArchivo.add(ultimaGrabada); acabarFrase('falta'); } };
+  function decir(clave) {
+    if (est.cfg.frases === false || frase) return finFrase;
+    const hay = (FRASES[clave] || []).filter(n => grabadas.has(n) && !sinArchivo.has(n)); if (!hay.length) return finFrase;
+    const otras = hay.filter(n => n !== ultimaDe[clave]), entre = otras.length ? otras : hay, n = entre[Math.floor(Math.random() * entre.length)], mia = ++nFrase;   // de las de espera, nunca la misma dos veces seguidas
+    frase = clave; ultimaGrabada = ultimaDe[clave] = n; dichas.push({ clave, archivo: n, fin: '' }); recortar(dichas, 30); pintaVoz(); finFrase = new Promise(si => { soltarFrase = si; }); setTimeout(() => { if (mia === nFrase) acabarFrase('sin aviso'); }, 20000);   // por si el navegador no avisa del final
+    try { grabada.src = `assets/voz/${n}.mp3`; grabada.play().catch(e => { if (mia !== nFrase) return; const falta = e?.name !== 'NotAllowedError' && e?.name !== 'AbortError'; if (falta) sinArchivo.add(n); acabarFrase(falta ? 'falta' : e.name === 'AbortError' ? 'cortada' : 'sin permiso'); }); } catch { acabarFrase('falta'); }
+    return finFrase;
+  }
+  // como la voz del equipo: en tabletas solo suena sola si ya sonó una vez dentro de un toque
+  const soltarGrabada = () => { if (grabadaSuelta || frase || est.cfg.frases === false) return; grabadaSuelta = true; try { grabada.src = SILENCIO; grabada.play().catch(() => {}); } catch { /* ya sonará cuando pueda */ } };
   const elevenLista = () => est.cfg.motor === 'eleven' && !!cap.mcp && !!est.cfg.eleven?.vozId && elevenFallos < 2;
   const motor = () => (elevenLista() ? 'eleven' : motorGratis());
   const vozElegida = () => (est.cfg.motor === 'eleven' && cap.mcp ? 'eleven' : motor());
@@ -347,12 +368,13 @@ export async function iniciarMesa() {
   const sinVoz = () => !motor();
   const cuenta = nombre => { let n = 0; for (const c of nombre) n = (n * 31 + c.codePointAt(0)) >>> 0; return n; };
   const vozDe = nombre => { const otras = VOCES.filter(v => v !== est.cfg.vozNarrador); return otras[cuenta(nombre) % otras.length]; };
-  const callar = () => { tanda++; try { cap.tts?.stop?.(); } catch { /* sin voz de Claude */ } try { sintesis?.cancel(); } catch { /* sin voz del equipo */ } try { altavoz.pause(); } catch { /* nada sonando */ } hablaHasta = 0; if (motor() !== 'claude') ponHablando(false); };
+  const callar = () => { tanda++; try { cap.tts?.stop?.(); } catch { /* sin voz de Claude */ } try { sintesis?.cancel(); } catch { /* sin voz del equipo */ } try { altavoz.pause(); } catch { /* nada sonando */ } try { if (frase) { grabada.pause(); acabarFrase('cortada'); } } catch { /* nada sonando */ } hablaHasta = 0; if (motor() !== 'claude') ponHablando(false); };
   // en tabletas y móviles la voz del equipo solo arranca si ya sonó una vez dentro de un toque: se le da ese toque al enviar
   const soltarVoz = () => { const m = motor(); if (vozSuelta || (m !== 'equipo' && m !== 'eleven')) return; vozSuelta = true;
     try { if (m === 'equipo') sintesis.speak(new SpeechSynthesisUtterance(' ')); else { altavoz.src = SILENCIO; altavoz.play().catch(() => {}); } } catch { /* ya hablará cuando pueda */ } };
   async function hablar(texto, con) {
     ultimoRelato = texto; if (!texto) return;
+    if (frase) { const t0 = tanda; await finFrase; if (t0 !== tanda) return; }   // si mientras tanto se mandó callar, tampoco se lee esto
     const m = con || (est.cfg.voz ? motor() : null);
     if (!m) { hablaHasta = performance.now() + Math.min(14000, 1500 + texto.length * 45); return; }   // sin voz, el Anciano gesticula lo que se tarda en leerlo
     const partes = texto.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const q = /^(\p{Lu}[\p{L}'’ .-]{1,38}):\s+\S/u.exec(l); return { texto: l.slice(0, 1900), pnj: q ? q[1] : null }; });
@@ -429,7 +451,7 @@ export async function iniciarMesa() {
   const bMic = h('button', { type: 'button', class: 'mesa-mic', title: 'Dictar', 'aria-label': 'Dictar con el micrófono', 'aria-pressed': 'false', hidden: !cap.dictation }, '🎙');
   const bEnviar = h('button', { type: 'submit', class: 'mesa-enviar' }, 'Enviar');
   const bPausa = h('button', { type: 'button', class: 'mesa-b', onclick: () => { est.pausa = !est.pausa; if (est.pausa) { try { ctl?.abort(); } catch { /* nada */ } callar(); } guardar(); } }, 'Pausa');
-  const bVoz = h('button', { type: 'button', class: 'mesa-b', title: 'Repetir o callar la voz', onclick: () => { if (hablando) callar(); else hablar(ultimoRelato || est.turnos.at(-1)?.anciano || ''); } }, 'Voz');
+  const bVoz = h('button', { type: 'button', class: 'mesa-b', title: 'Repetir o callar la voz', onclick: () => { if (hablando || frase) callar(); else hablar(ultimoRelato || est.turnos.at(-1)?.anciano || ''); } }, 'Voz');
   const bAjustes = h('button', { type: 'button', class: 'mesa-b', onclick: () => abrirAjustes() }, 'Ajustes');
   const bPlegar = h('button', { type: 'button', class: 'mesa-b mesa-plegar', 'aria-expanded': 'true', onclick: () => { abierta = !abierta; pintar(); } }, 'Ocultar');
   const forma = h('form', { class: 'mesa-habla', onsubmit: ev => { ev.preventDefault(); enviar(true); } }, zonaQuien, zonaCola, h('div', { class: 'mesa-fila' }, campo, bMic, bEnviar));
@@ -437,17 +459,18 @@ export async function iniciarMesa() {
   const capa = h('div', { class: 'mesa-capa', hidden: true });
   raiz.replaceChildren(panel, capa); raiz.hidden = false;
   let hablando = false;
-  function ponHablando(v) { hablando = !!v; bVoz.textContent = hablando ? 'Callar' : 'Voz'; }
+  function pintaVoz() { bVoz.textContent = hablando || frase ? 'Callar' : 'Voz'; }
+  function ponHablando(v) { hablando = !!v; pintaVoz(); }
   try { cap.tts?.onState?.(({ state }) => ponHablando(state === 'speaking')); } catch { /* sin voz */ }
   // el Anciano, a la vista: asomado detrás del panel. Habla mientras suena la voz (o mientras llega el texto), piensa mientras se espera la respuesta.
-  const gestoAnciano = () => hablando || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado || elevenEnCurso ? 'piensa' : 'reposo';
+  const gestoAnciano = () => hablando || frase || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado || elevenEnCurso ? 'piensa' : 'reposo';
   const ponerBusto = () => { const b = crearAnciano({ estado: gestoAnciano }); if (b) panel.prepend(b.el); };   // la reserva, si el retrato no carga
   panel.prepend(crearRetrato({ estado: gestoAnciano, src: 'assets/img/anciano.png', alFallar: ponerBusto }).el);
   campo.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); enviar(!ev.shiftKey); } ev.stopPropagation(); });
   for (const t of ['keyup', 'keypress']) campo.addEventListener(t, ev => ev.stopPropagation());
   function lineaActual() { const t = limpiarEntrada(campo.value); if (!t) return null; const p = est.pjs.find(x => x.id === quien); return { quien: p ? nombrePj(p) : 'El grupo', pj: p?.id, texto: t }; }
   function enviar(ya) {
-    soltarVoz(); const l = lineaActual(); if (l) { cola.push(l); campo.value = ''; }
+    soltarVoz(); soltarGrabada(); const l = lineaActual(); if (l) { cola.push(l); campo.value = ''; }
     if (!ya || ocupado || !cola.length || est.pausa) { pintar(); return; }
     antes = JSON.stringify({ ...est, mapa: structuredClone(mapa.partida.estado), hora: mapa.hora });
     const lote = cola; cola = []; turno(lote);
@@ -515,6 +538,7 @@ export async function iniciarMesa() {
         if (p && f.t.habilidad) p.mods[sinTildes(f.t.habilidad)] = mod;
         f.hecho = { ...f.t, expr: `${d.n}d${d.caras}`, caras, descartada, mod: mod + d.mod, total: dado + mod + d.mod, origen, cd: f.t.cd, natural: d.n === 1 && d.caras === 20 && (caras[0] === 20 || caras[0] === 1) ? caras[0] : null };
         est.dados.push({ t: Date.now(), quien: f.t.quien, que: f.t.motivo, total: f.hecho.total, origen }); recortar(est.dados, 40);
+        if (f.hecho.natural && !f.t.iniciativa && lista.length <= 2) decir(f.hecho.natural === 20 ? 'critico' : 'pifia');
         pinta(); if (filas.every(x => x.hecho)) setTimeout(cerrar, 1900);
       };
       function pinta() {
@@ -559,8 +583,9 @@ export async function iniciarMesa() {
         h('section', {}, h('h3', {}, '3 · La partida'),
           h('div', { class: 'mesa-fila' }, h('label', {}, 'El grupo está en ', elegir([['', '— sin situar —'], ...lugares], grupoEn() || '', x => { mapa.partida.ponerGrupo(x || null); est.dentro = null; guardar(); })), h('label', {}, 'Día ', numero(dia(), x => { mapa.partida.fijar({ dia: Math.max(1, x) }); guardar(); }, { min: 1 })), h('label', {}, 'Nivel ', numero(est.nivel, x => { est.nivel = Math.max(1, Math.min(20, x)); for (const p of est.pjs) p.nivel = est.nivel; guardar(); }, { min: 1, max: 20 }))),
           h('label', { class: 'ancho' }, 'Líneas (lo que no aparece nunca) ', campoTexto(est.seguridad.lineas, x => { est.seguridad.lineas = x; guardar(); }, { maxLength: 200 })), h('label', { class: 'ancho' }, 'Velos (lo que queda fuera de plano) ', campoTexto(est.seguridad.velos, x => { est.seguridad.velos = x; guardar(); }, { maxLength: 200 })),
-          !est.empezada ? h('button', { type: 'button', class: 'mesa-enviar', onclick: () => { const falta = !master?.narrador?.prompt ? 'Falta cargar el archivo de máster.' : !grupoEn() ? 'Falta decir dónde está el grupo.' : !est.pjs.some(p => p.nombre) ? 'Falta dar nombre al menos a un personaje.' : ''; if (falta) { cuerpo.querySelector('.falta').textContent = falta; return; } est.empezada = true; guardar(); v.quitar(); turno([{ quien: 'MESA', texto: `Empieza la partida. El grupo está en ${nombreLugar(grupoEn())}, día ${dia()}, ${hora12(mapa.hora)}. Abre la primera escena y termina preguntando qué hacen.` }]); } }, 'Empezar la partida')
-            : h('div', { class: 'mesa-fila' }, h('button', { type: 'button', class: 'mesa-b', onclick: () => { if (!seguro) { seguro = true; pinta(); return; } const cfg = est.cfg, pjs = est.pjs.map(p => ({ ...p, cond: [], cosas: [], callado: 0 })), visto = est.ordenVisto; est = estadoInicial(); est.cfg = cfg; est.pjs = pjs; est.ordenVisto = visto; mapa.partida.fijar({ dia: 1, grupo: null, visitados: {}, diario: [], descubiertos: [] }); cola = []; guardar(); v.quitar(); } }, seguro ? 'Sí, borrar la partida y empezar de cero' : 'Empezar de cero…'), seguro ? h('button', { type: 'button', class: 'mesa-b', onclick: () => { seguro = false; pinta(); } }, 'No') : null),
+          !est.empezada ? h('button', { type: 'button', class: 'mesa-enviar', onclick: () => { const falta = !master?.narrador?.prompt ? 'Falta cargar el archivo de máster.' : !grupoEn() ? 'Falta decir dónde está el grupo.' : !est.pjs.some(p => p.nombre) ? 'Falta dar nombre al menos a un personaje.' : ''; if (falta) { cuerpo.querySelector('.falta').textContent = falta; return; } est.empezada = true; guardar(); v.quitar(); turno([{ quien: 'MESA', texto: `Empieza la partida. El grupo está en ${nombreLugar(grupoEn())}, día ${dia()}, ${hora12(mapa.hora)}. Abre la primera escena y termina preguntando qué hacen.` }]); decir('apertura'); } }, 'Empezar la partida')
+            : h('div', { class: 'mesa-fila' }, h('button', { type: 'button', class: 'mesa-b', title: 'Deja la partida en pausa hasta la próxima vez', onclick: () => { try { ctl?.abort(); } catch { /* nada que parar */ } callar(); est.pausa = true; guardar(); v.quitar(); decir('despedida'); } }, 'Cerrar la sesión por hoy'),
+              h('button', { type: 'button', class: 'mesa-b', onclick: () => { if (!seguro) { seguro = true; pinta(); return; } const cfg = est.cfg, pjs = est.pjs.map(p => ({ ...p, cond: [], cosas: [], callado: 0 })), visto = est.ordenVisto; est = estadoInicial(); est.cfg = cfg; est.pjs = pjs; est.ordenVisto = visto; mapa.partida.fijar({ dia: 1, grupo: null, visitados: {}, diario: [], descubiertos: [] }); cola = []; guardar(); v.quitar(); } }, seguro ? 'Sí, borrar la partida y empezar de cero' : 'Empezar de cero…'), seguro ? h('button', { type: 'button', class: 'mesa-b', onclick: () => { seguro = false; pinta(); } }, 'No') : null),
           !est.empezada ? h('p', { class: 'nota falta', role: 'status' }, 'Para empezar hace falta el archivo de máster, situar al grupo y dar nombre al menos a un personaje.') : null),
         h('section', {}, h('h3', {}, 'Voz y narrador'),
           sinVoz() && !cap.mcp ? h('div', { class: 'mesa-fila' }, h('span', {}, 'Este navegador no tiene voz: el texto sale en pantalla.'))
@@ -580,6 +605,10 @@ export async function iniciarMesa() {
             : hayNatural() ? 'Voces naturales del navegador: castellano de España, necesitan conexión. El Anciano habla con la elegida y los demás personajes con las otras.'
               : vocesEquipo.some(v => /^es[-_]ES/i.test(v.lang)) ? 'La voz de este equipo es la que traiga el navegador: suena más a máquina, pero es castellana y se le puede poner grave.' : 'Este equipo no tiene ninguna voz de España instalada: estas son las españolas que hay.'),
           vozElegida() === 'eleven' && elevenAviso ? h('p', { class: 'nota falta' }, elevenAviso + (motorGratis() ? ' Mientras tanto se usa la voz gratuita.' : '')) : null,
+          ...(conGrabacion().length ? [h('div', { class: 'mesa-fila' }, h('label', {}, h('input', { type: 'checkbox', checked: est.cfg.frases !== false, onchange: ev => { est.cfg.frases = ev.target.checked; if (!est.cfg.frases) callar(); guardar(); pinta(); } }), ' Frases grabadas del Anciano'),
+              est.cfg.frases !== false ? h('button', { type: 'button', class: 'mesa-b', onclick: async () => { callar(); await decir(conGrabacion()[0]); pinta(); } }, 'Oír una') : null),
+            est.cfg.frases !== false ? h('p', { class: 'nota' + (sinArchivo.size ? ' falta' : '') }, sinArchivo.size ? `No consigo cargar estas grabaciones: ${[...sinArchivo].join(', ')}. Esos momentos se quedan callados.`
+              : `Hay frases con voz grabada, siempre la misma, ${conGrabacion().map(k => MOMENTOS[k]).join(', ').replace(/, ([^,]*)$/, ' y $1')}. No gastan nada. Lo demás lo lee la voz de arriba; para oír solo la grabada, quita «Leer en voz alta».`) : null] : []),
           h('div', { class: 'mesa-fila' }, h('label', {}, 'Modelo ', elegir(MODELOS, est.cfg.modelo, x => { est.cfg.modelo = x; guardar(); })), h('label', {}, 'Cuánto piensa ', elegir(ESFUERZOS, est.cfg.esfuerzo, x => { est.cfg.esfuerzo = x; guardar(); }))),
           h('p', { class: 'nota' }, `En esta partida: ${est.uso.turnos} respuestas del Anciano, ${est.uso.enviados.toLocaleString('es')} caracteres enviados y ${est.uso.recibidos.toLocaleString('es')} recibidos.`)),
         h('section', {}, h('h3', {}, 'La consola del director'), h('p', {}, cap.dueno ? 'Abre este mismo artefacto en el móvil, con tu cuenta, y añade #consola al final de la dirección. Desde ahí le hablas al Anciano sin que se vea en esta pantalla.' : 'La consola solo la puede abrir el dueño de esta página.'), docs ? null : h('p', { class: 'fallo' }, 'Esta vista no tiene dónde guardar la partida en la nube: la consola no podrá conectarse.')));
@@ -602,5 +631,6 @@ export async function iniciarMesa() {
   // al recargar con el grupo dentro de un lugar se vuelve a entrar, pero después de la portada (el clic de «Entrar» es el que da permiso al sonido)
   const sinPortada = () => new Promise(r => { const mira = () => document.body.classList.contains('portada-activa') ? setTimeout(mira, 400) : r(); mira(); });
   if (est.empezada && est.dentro && grupoEn() === est.dentro) setTimeout(async () => { try { await sinPortada(); await mapa.entrar(est.dentro); if (est.salas[est.dentro]?.length && master) await verPlanta(est.dentro, est.salas[est.dentro].at(-1)); } catch { /* se queda en el mapa */ } }, 1500);
-  window.mesa = { get estado() { return est; }, turno, guardar, get ocupado() { return ocupado; }, voz: () => ({ motor: motor(), enCurso: elevenEnCurso, aviso: elevenAviso, fallos: elevenFallos, pausado: altavoz.paused, listo: altavoz.readyState, error: altavoz.error?.code ?? null }) };   // para pruebas y para trastear desde la consola del navegador
+  if (est.empezada) Promise.all([sinPortada(), indiceListo]).then(() => setTimeout(() => { if (!ocupado) decir('reanudar'); }, 900));
+  window.mesa = { get estado() { return est; }, turno, guardar, decir, frases: () => ({ hay: [...grabadas], sonando: frase, ultima: ultimaGrabada, faltan: [...sinArchivo], pausada: grabada.paused, dichas: dichas.map(d => ({ ...d })) }), get ocupado() { return ocupado; }, voz: () => ({ motor: motor(), enCurso: elevenEnCurso, aviso: elevenAviso, fallos: elevenFallos, pausado: altavoz.paused, listo: altavoz.readyState, error: altavoz.error?.code ?? null }) };   // para pruebas y para trastear desde la consola del navegador
 }
