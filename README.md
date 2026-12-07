@@ -58,6 +58,7 @@ assets/
   css/app.css
   css/mesa.css         estilos de la mesa y de la consola
   img/icono.svg
+  img/gente/           retratos de la gente del mundo (los enseña la mesa cuando el narrador les da voz)
   vendor/three/        three.js r169 (licencia MIT, incluida)
 ```
 
@@ -74,7 +75,7 @@ Todo se edita en `assets/data/mundo.json`. Las coordenadas van en una rejilla de
 - **Notas y marcas**: en el panel Partida, con el modo edición puesto, cada ficha tiene un cuadro de notas y se pueden clavar marcas en el centro de la vista. Se guardan en `partida.json` con lo demás: si lo subes, las lee cualquiera.
 - **Partida por enlace**: «Copiar partida como enlace» mete la partida entera en la dirección (`…/#partida=…`). Quien lo abra la ve tal cual, sin subir nada al repositorio.
 - **Enlace a un lugar**: `…/#lugar=id` abre el mapa centrado en él; la ficha tiene un botón que lo copia.
-- **`gente`, `rumores`, `gancho`** (en cada lugar): quién anda por allí (`nombre`, `papel`, `voz`), lo que se dice y lo que se puede hacer. Salen en la ficha y en el códice.
+- **`gente`, `rumores`, `gancho`** (en cada lugar): quién anda por allí (`nombre`, `papel`, `voz` y, si tiene cara, `retrato`: el nombre de su imagen en `img/gente/`, sin extensión), lo que se dice y lo que se puede hacer. Salen en la ficha y en el códice.
 - **`facciones`** y **`cronica`**: los bandos (`quiere`, `problema`, `gancho`) y la historia conocida, para el códice.
 - **Calidad**: en Capas. Alta lleva todo el posproceso; media quita la oclusión ambiental; baja dibuja directo y sin sombras. En automática, un teléfono va en baja, una tableta (iPad) lleva todos los efectos con algo menos de resolución, y un ordenador lo lleva todo; si el equipo no llega, la oclusión se apaga sola.
 - **Modo foto**: tecla F. Quita la interfaz y guarda la vista en PNG.
@@ -154,6 +155,7 @@ En esta web el mapa es solo el mapa. Publicado como artefacto de Claude (misma p
 - **Una pantalla para todos.** El mapa y el panel de la mesa van en la tele o la tableta. Los jugadores dicen qué hacen (tecleado o dictado) y el narrador contesta por escrito y en voz alta.
 - **El mapa es el tablero.** El narrador no solo cuenta: mueve al grupo por las rutas, cambia la hora y el tiempo, entra y sale de los lugares, levanta las mazmorras sala a sala según se van viendo y enseña documentos. Cada cosa es una acción que la mesa ejecuta.
 - **El narrador se ve y se oye.** Su retrato cuelga de la esquina del panel: respira, le tiembla la luz del candil, se enciende cuando habla y se apaga un poco cuando piensa. La voz puede ser la de Claude (se le pide castellano de España) o la del propio equipo, que es la castellana que tenga instalada el navegador y admite tono grave.
+- **Quien habla, con cara.** Cuando el narrador da voz a alguien del mundo que tiene `retrato`, su medallón cuelga al lado del suyo, con el nombre tal como se ha dicho en la mesa. Se va cuando habla otro, al cambiar de lugar o tras dos relatos sin él.
 - **Voz de pago, opcional.** En Ajustes se puede elegir ElevenLabs: la mesa pide el audio al servidor MCP local de ElevenLabs (`host:ElevenLabs`, herramienta `text_to_speech`, en modo `resources`) y lo reproduce desde memoria. Solo funciona con el artefacto abierto en la app de escritorio de Claude; la clave vive en la configuración de esa app, nunca en este código. Si falla, se sigue con la voz gratuita.
 - **Frases grabadas, opcionales.** Si en `assets/voz/` hay grabaciones (`apertura`, `reanudar`, `espera1`–`espera3`, `critico`, `pifia`, `despedida`, en `.mp3`), la mesa las hace sonar en su momento: al empezar o retomar la partida, mientras el narrador piensa, con un 20 o un 1 natural y al cerrar la sesión. La narración espera a que acaben. Cuáles hay lo dice `assets/voz/indice.json`, una lista con sus nombres (`["apertura", "despedida"]`); el momento que no tenga grabación se queda callado. Ni los `.mp3` ni el índice se guardan en el repositorio.
 - **Dados a la vista.** El narrador nunca tira. Pide la tirada y sale en pantalla, o se teclea lo que haya salido en un dado de verdad. Las de los enemigos las tira la mesa.

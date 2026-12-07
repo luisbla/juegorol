@@ -2,7 +2,7 @@
 // Solo se enciende cuando la página se abre como artefacto de Claude y quien mira carga su archivo de máster.
 // Ese archivo trae las instrucciones del narrador y lo que no puede decirse todavía; aquí no hay nada de eso: solo la mecánica.
 // La pantalla es la de todos: lo que se pinta aquí lo ven los jugadores. Lo reservado va a la consola del director (consola.js).
-import { crearAnciano, crearRetrato } from './anciano.js';
+import { crearAnciano, crearRetrato, crearInterlocutor } from './anciano.js';
 import { h, capacidades, documentos, CLAVE_LOCAL, CLAVE_MASTER, MODELOS, ESFUERZOS, VOCES, estadoInicial, completar, pjNuevo, crearFiltro, leerDados, tirar, hora12, recortar, limpiarEntrada, sinTildes } from './mesa-comun.js';
 import { fijarClima } from './clima.js';
 import { CLASES, ESPECIES, HEROES_BASE } from './comitiva.js';
@@ -278,7 +278,7 @@ export async function iniciarMesa() {
     if (error) anotarRegistro('aviso', error);
     const turno = { dia: dia(), de: lineas.map(({ quien, texto }) => ({ quien, texto })), anciano: relato, fuera: [], dados: [], accionesDm: acciones };
     est.turnos.push(turno); recortar(est.turnos, 40); pintar();
-    hablar(relato);
+    hablar(relato); verQuienHabla(relato);
     const res = await ejecutar(acciones);
     turno.fuera = res.fuera; turno.dados = res.dadosAuto.map(textoTirada);
     for (const d of res.docsNuevos) abrirDocumento(d);
@@ -466,6 +466,22 @@ export async function iniciarMesa() {
   const gestoAnciano = () => hablando || frase || performance.now() < hablaHasta || (ocupado && parcial) ? 'habla' : ocupado || elevenEnCurso ? 'piensa' : 'reposo';
   const ponerBusto = () => { const b = crearAnciano({ estado: gestoAnciano }); if (b) panel.prepend(b.el); };   // la reserva, si el retrato no carga
   panel.prepend(crearRetrato({ estado: gestoAnciano, src: 'assets/img/anciano.png', alFallar: ponerBusto }).el);
+  // Quién habla con la mesa. Cuando el Anciano da voz a alguien del mundo que tiene retrato (el campo `retrato` de su ficha en
+  // mundo.json), su cara cuelga al lado, con el nombre tal como lo ha dicho el narrador y no el de la ficha, que puede decir más de lo
+  // que la mesa sabe. Manda el último que habla en cada relato. Se va si habla otro sin retrato, al cambiar de lugar o tras dos relatos callado.
+  const TRATOS = new Set(['madre', 'padre', 'hermano', 'hermana', 'don', 'dona', 'maese', 'lord', 'lady', 'senor', 'senora', 'capitan', 'capitana', 'viejo', 'vieja', 'tio', 'tia']);
+  const trozos = t => sinTildes(t).split(/[^a-z]+/).filter(w => w.length > 2 && !['los', 'las', 'del', 'una', 'uno'].includes(w));
+  const conRetrato = mapa.mundo.lugares.flatMap(l => (l.gente || []).filter(g => g.retrato).map(g => ({ src: `assets/img/gente/${g.retrato}.png`, nombre: trozos(g.nombre), papel: trozos(g.papel) })));
+  // la etiqueta casa con alguien si todas sus palabras son de su nombre o de su papel y al menos una, que no sea un tratamiento, es del nombre
+  const retratoDe = etiqueta => { const ws = trozos(etiqueta); if (!ws.length) return null; const c = conRetrato.filter(g => ws.every(w => g.nombre.includes(w) || g.papel.includes(w)) && ws.some(w => g.nombre.includes(w) && !TRATOS.has(w))); return c.length === 1 ? c[0].src : null; };
+  const medallon = crearInterlocutor(), delAnciano = panel.querySelector('.mesa-retrato, .mesa-anciano'); if (delAnciano) delAnciano.after(medallon.el); else panel.prepend(medallon.el);
+  let alHabla = { src: '', nombre: '', sin: 0, lugar: null };
+  function verQuienHabla(texto) {
+    const ultimo = String(texto || '').split(/\n+/).map(l => /^(\p{Lu}[\p{L}'’ .-]{1,38}):\s+\S/u.exec(l.trim())?.[1]).filter(Boolean).at(-1);
+    if (ultimo) { const src = retratoDe(ultimo); alHabla = src ? { src, nombre: ultimo.trim(), sin: 0, lugar: grupoEn() } : { src: '', nombre: '', sin: 0, lugar: null }; }
+    else if (alHabla.src && (++alHabla.sin >= 2 || alHabla.lugar !== grupoEn())) alHabla = { src: '', nombre: '', sin: 0, lugar: null };
+    medallon.poner(alHabla.src || null, alHabla.nombre);
+  }
   campo.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); enviar(!ev.shiftKey); } ev.stopPropagation(); });
   for (const t of ['keyup', 'keypress']) campo.addEventListener(t, ev => ev.stopPropagation());
   function lineaActual() { const t = limpiarEntrada(campo.value); if (!t) return null; const p = est.pjs.find(x => x.id === quien); return { quien: p ? nombrePj(p) : 'El grupo', pj: p?.id, texto: t }; }
@@ -632,5 +648,5 @@ export async function iniciarMesa() {
   const sinPortada = () => new Promise(r => { const mira = () => document.body.classList.contains('portada-activa') ? setTimeout(mira, 400) : r(); mira(); });
   if (est.empezada && est.dentro && grupoEn() === est.dentro) setTimeout(async () => { try { await sinPortada(); await mapa.entrar(est.dentro); if (est.salas[est.dentro]?.length && master) await verPlanta(est.dentro, est.salas[est.dentro].at(-1)); } catch { /* se queda en el mapa */ } }, 1500);
   if (est.empezada) Promise.all([sinPortada(), indiceListo]).then(() => setTimeout(() => { if (!ocupado) decir('reanudar'); }, 900));
-  window.mesa = { get estado() { return est; }, turno, guardar, decir, frases: () => ({ hay: [...grabadas], sonando: frase, ultima: ultimaGrabada, faltan: [...sinArchivo], pausada: grabada.paused, dichas: dichas.map(d => ({ ...d })) }), get ocupado() { return ocupado; }, voz: () => ({ motor: motor(), enCurso: elevenEnCurso, aviso: elevenAviso, fallos: elevenFallos, pausado: altavoz.paused, listo: altavoz.readyState, error: altavoz.error?.code ?? null }) };   // para pruebas y para trastear desde la consola del navegador
+  window.mesa = { get estado() { return est; }, turno, guardar, decir, retratoDe, alHabla: () => ({ ...alHabla }), frases: () => ({ hay: [...grabadas], sonando: frase, ultima: ultimaGrabada, faltan: [...sinArchivo], pausada: grabada.paused, dichas: dichas.map(d => ({ ...d })) }), get ocupado() { return ocupado; }, voz: () => ({ motor: motor(), enCurso: elevenEnCurso, aviso: elevenAviso, fallos: elevenFallos, pausado: altavoz.paused, listo: altavoz.readyState, error: altavoz.error?.code ?? null }) };   // para pruebas y para trastear desde la consola del navegador
 }

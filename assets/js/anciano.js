@@ -79,3 +79,17 @@ export function crearRetrato({ estado, src, alFallar }) {
   caja.append(img, candil); img.src = src;
   return { el: caja, parar() { clearInterval(reloj); } };
 }
+
+// El retrato de quien habla con la mesa: alguien del mundo a quien el Anciano está dando voz. Cuelga al lado del suyo, con el nombre
+// al pie. Se cambia con poner(src, nombre) y se quita con poner(null). Si la imagen no carga, no se ve y ya está.
+export function crearInterlocutor() {
+  const caja = document.createElement('figure'); caja.className = 'mesa-retrato quien'; caja.setAttribute('aria-hidden', 'true'); caja.hidden = true;
+  const img = new Image(); img.alt = ''; img.decoding = 'async'; img.draggable = false;
+  const candil = document.createElement('i'); candil.className = 'candil';
+  const pie = document.createElement('figcaption');
+  let actual = '';
+  img.onload = () => { if (!actual) return; caja.hidden = false; caja.classList.remove('entra'); void caja.offsetWidth; caja.classList.add('entra'); };
+  img.onerror = () => { actual = ''; caja.hidden = true; };
+  caja.append(img, candil, pie);
+  return { el: caja, poner(src, nombre) { if (!src) { actual = ''; caja.hidden = true; return; } pie.textContent = nombre || ''; if (src === actual) return; actual = src; img.src = src; } };
+}

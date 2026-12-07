@@ -127,6 +127,15 @@ body.consola > :not(#consola):not(script) { display: none !important; }
 @media (min-width: 1461px) and (min-height: 800px) { .mesa-retrato { width: 188px; } }
 @media (max-width: 760px), (max-height: 620px) { .mesa-retrato { width: 96px; bottom: calc(100% - 10px); } }
 @media (prefers-reduced-motion: reduce) { .mesa-retrato img, .mesa-retrato .candil { animation: none; } }
+/* quien habla con la mesa: otro medallón, algo menor, al lado del Anciano, con el nombre al pie */
+.mesa-retrato[hidden] { display: none; }
+.mesa-retrato.quien { margin: 0; left: 176px; width: 118px; }
+.mesa-retrato.quien.entra { animation: quien-entra 0.6s ease-out; }
+.mesa-retrato.quien figcaption { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 14px 6px 5px; text-align: center; font: 600 12px/1.15 Georgia, 'Times New Roman', serif; letter-spacing: 0.02em; color: #ead9ae; text-shadow: 0 1px 2px #000; background: linear-gradient(rgba(8, 9, 12, 0), rgba(8, 9, 12, 0.88) 55%); overflow-wrap: anywhere; }
+@keyframes quien-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (min-width: 1461px) and (min-height: 800px) { .mesa-retrato.quien { left: 216px; width: 146px; } .mesa-retrato.quien figcaption { font-size: 13.5px; } }
+@media (max-width: 760px), (max-height: 620px) { .mesa-retrato.quien { left: 118px; width: 76px; } .mesa-retrato.quien figcaption { font-size: 10px; padding: 10px 3px 3px; } }
+@media (prefers-reduced-motion: reduce) { .mesa-retrato.quien.entra { animation: none; } }
 /* en pantallas medianas (tableta, portátil) el panel se arrima a la derecha para no pisar los mandos de cámara; en las pequeñas, los mandos se quitan (se pellizca) */
 @media (min-width: 761px) and (max-width: 1460px) { .mesa-panel:not(.plegada) { left: auto; right: 12px; transform: none; width: min(880px, calc(100vw - 296px)); } }
 @media (max-width: 760px) { body.mesa .camara { display: none; } }
